@@ -38,6 +38,18 @@ class ReconcileTest {
         return r
     }
 
+    @Test fun endOfMonthPaycheckForNextMonthIsNoDifference() {
+        // paid on the 28th, filed to next month's Paycheck 1st: the bank has it now, this month's balance never will
+        val payday = Txn(id = 20, source = "alert", account = BANK_ACCOUNT, rawDescriptor = "paid", merchant = "Paycheck", amountCents = 180000,
+            date = "2026-11-08", budgetMonth = "2026-12", status = "deposit_filed")
+        val feed = usual + bank("p2", -180000, "2026-11-08", "ACME CORP PAYROLL", pending = true)
+        val b = balance(listOf(carry, pay, rent), emptyList(), emptyList(), null)
+        val r = reconcile(nov, now(100000, feed), feed, b, emptyList(), emptyList(), emptyList(), listOf(carry, pay, rent), today, ahead = listOf(payday))
+        assertEquals(r.gap, r.diffs.sumOf { it.cents })
+        assertEquals(180000L, r.gap); assertEquals(0L, r.off); assertEquals(emptyList<Diff>(), r.items)
+        assertEquals("Paycheck (Nov 8) counts toward Dec", r.nextMonth.single().label)
+    }
+
     @Test fun matchingMonthHasNothingToShow() {
         val feed = usual + bank("f1", 2000, "2026-11-03") + bank("c1", 3000, "2026-11-05", "CHASE CREDIT CRD EPAY 261105")
         val r = run(100000, feed, listOf(buy(10, 2000, "2026-11-03", feedId = "f1"),

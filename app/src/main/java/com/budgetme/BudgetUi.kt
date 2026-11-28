@@ -63,6 +63,7 @@ fun BalanceCard(b: Balance?, unpaidCard: Long, isCurrent: Boolean, onPay: () -> 
                     .format(DateTimeFormatter.ofPattern("h:mm a")) else "on " + k.asOf.format(DateTimeFormatter.ofPattern("MMM d"))
                 Text(if (diff == 0L && k.holds != 0L) "✓ Matches Wells Fargo ($whenText) apart from ${money(k.holds)} in temporary holds"
                     else if (diff == 0L && k.onItsWay != 0L) "✓ Matches Wells Fargo ($whenText) once ${money(k.onItsWay)} on its way arrives"
+                    else if (diff == 0L && k.nextMonth != 0L) "✓ Matches Wells Fargo ($whenText); ${money(Math.abs(k.nextMonth))} there already counts toward next month"
                     else if (diff == 0L) "✓ Matches Wells Fargo ($whenText)"
                     else "Wells Fargo says ${money(k.bankCents)} $whenText · off by ${money(Math.abs(diff))}",
                     style = MaterialTheme.typography.bodySmall,
@@ -401,7 +402,8 @@ fun BankCheckDialog(b: Balance, month: String, lines: List<Line>, unfiled: List<
                 val bal = Brain.monthBalance(ctx, month) ?: error("No data for this month")
                 Brain.setLiveBalance(ctx, available, System.currentTimeMillis())
                 reconcile(ym, available, feed, bal, dao.monthList(month), dao.unfiledBankList(month), dao.depositsIn(month),
-                    dao.lineList(month), LocalDate.now(), dao.transfersIn(month), BankSync.paymentsOnTheirWay(ctx, feed = feed))
+                    dao.lineList(month), LocalDate.now(), dao.transfersIn(month), BankSync.paymentsOnTheirWay(ctx, feed = feed),
+                    dao.aheadList(month))
             }.getOrElse { it }
         }
     }
@@ -441,6 +443,16 @@ fun BankCheckDialog(b: Balance, month: String, lines: List<Line>, unfiled: List<
                                 Text(money(Math.abs(d.cents)), style = MaterialTheme.typography.bodySmall)
                             }
                             Text("BudgetMe has already counted these; the bank will in a day or two. Nothing to do.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (r.nextMonth.isNotEmpty()) {
+                            HorizontalDivider()
+                            Text("Counted toward next month", style = MaterialTheme.typography.labelLarge)
+                            for (d in r.nextMonth) Row {
+                                Text(d.label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                Text(money(Math.abs(d.cents)), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text("Already in the bank, and part of next month's budget, so not this month's. Nothing to do.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (r.betweenMonths != 0L) {

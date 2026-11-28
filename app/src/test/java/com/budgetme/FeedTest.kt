@@ -91,6 +91,18 @@ class FeedTest {
         assertTrue(!feedFits("Cava", ride.copy(raw = "CA LYFT")))  // a 2-letter first word never fits
     }
 
+    @Test fun cardRefundsAreAddedNotSkipped() {
+        val refund = feed("back", -2599, "2026-11-05", raw = "BIRCH BOOKS", category = "GENERAL_MERCHANDISE")
+        val payment = feed("pay", -50000, "2026-11-05", raw = "Payment Thank You - Web", category = "LOAN_PAYMENTS")
+        val p = planFeed(listOf(refund, payment), listOf(txn(1, 0, "2026-11-05", merchant = "Birch Books")), from)
+        assertEquals(listOf("back"), p.add.map { it.id })  // the $0 alert isn't filled with a refund; the card payment isn't one
+        assertTrue(p.settle.isEmpty())
+        // a refund typed in by hand is linked, not added again
+        assertEquals(2L to "back", planFeed(listOf(refund), listOf(txn(2, -2599, "2026-11-04", merchant = "Birch Books")), from)
+            .settle.single().let { (t, f) -> t.id to f.id })
+        assertTrue(!isCardRefund(refund.copy(account = BANK_ACCOUNT)))  // bank refunds stay with the alerts
+    }
+
     @Test fun tipsOnlyFromTheSameMerchant() {
         // an $11.00 grocery alert must not become another shop's $13.50 charge two days earlier (within the tip limit)
         val grocery = txn(1, 1100, "2026-11-04", merchant = "Corner Grocer")
@@ -138,10 +150,10 @@ class FeedTest {
             feed("pay", 30000, "2026-11-02", BANK_ACCOUNT, "CHASE CREDIT CRD EPAY", "LOAN_PAYMENTS"),
             feed("pay2", 30000, "2026-11-02", BANK_ACCOUNT, "CHASE CREDIT CRD EPAY", null),    // no category: wording catches it
             feed("xfer", 10000, "2026-11-02", BANK_ACCOUNT, "TO SAVINGS", "TRANSFER_OUT"),
-            feed("refund", -800, "2026-11-02"),
+            feed("refund", -800, "2026-11-02"),                                               // card refund: added (no alert for it)
             feed("old", 999, "2026-10-30", BANK_ACCOUNT, "OLD SHOP", "GENERAL_MERCHANDISE"),   // before connecting the bank
         ), listOf(txn(1, 2000, "2026-11-02")), from)
-        assertEquals(listOf("sub", "too_big"), p.add.map { it.id })
+        assertEquals(listOf("sub", "too_big", "refund"), p.add.map { it.id })
         assertTrue(p.settle.isEmpty())
     }
 

@@ -170,6 +170,9 @@ interface Dao_ {
     @Query("SELECT * FROM Line WHERE month = :month AND deleted = 0") suspend fun lineList(month: String): List<Line>
     @Query("SELECT * FROM Line WHERE month IN (:months)") suspend fun linesIn(months: List<String>): List<Line>
     @Query("SELECT * FROM Txn WHERE budgetMonth = :month AND categoryId IS NOT NULL AND status != 'needs_review'") suspend fun monthList(month: String): List<Txn>
+    /** Dated this month but counted toward a later one (an end-of-month paycheck, a Fun weekend that starts next month). */
+    @Query("SELECT * FROM Txn WHERE substr(date, 1, 7) = :month AND budgetMonth > :month AND status != 'needs_review'")
+    suspend fun aheadList(month: String): List<Txn>
     @Query("SELECT * FROM Txn WHERE status = 'needs_review' AND substr(date, 1, 7) = :month AND (account IS NULL OR account NOT LIKE '%Credit%')")
     suspend fun unfiledBankList(month: String): List<Txn>
     @Upsert suspend fun save(l: Line): Long

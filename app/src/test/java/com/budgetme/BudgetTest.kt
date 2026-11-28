@@ -25,6 +25,13 @@ class BudgetTest {
         assertEquals(999L, balance(lines.filter { it.id != 2L }, filed, emptyList(), 999).carryIn)
     }
 
+    @Test fun aCardRefundLowersWhatsOwed() {
+        val charge = t(1, 4000, CARD_ACCOUNT); val refund = t(2, -1500, CARD_ACCOUNT)
+        assertEquals(0L, bankPart(refund)); assertEquals(-1500L, cardPart(refund))
+        assertEquals(2500L, cardItems(listOf(charge, refund), emptyList()).sumOf { it.cents })
+        assertEquals(-1500L, bankPart(refund.copy(cardPaid = true)))  // paid off: the bank paid that much less
+    }
+
     @Test fun paymentPicksOldestFirstOrSkipsOneLargeCharge() {
         val unpaid = cardItems(listOf(t(1, 1000, CARD_ACCOUNT, date = "2026-09-01"), t(2, 50000, CARD_ACCOUNT, date = "2026-09-05"),
             t(3, 2000, CARD_ACCOUNT, date = "2026-09-09"), t(4, 700, CARD_ACCOUNT, date = "2026-10-02")),

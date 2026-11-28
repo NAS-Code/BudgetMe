@@ -21,6 +21,7 @@ enum class DiffKind {
     AMOUNT,       // in both, different amounts
     HOLD,         // a merchant's temporary charge the bank is holding; BudgetMe doesn't count it, and it clears by itself
     ON_ITS_WAY,   // counted by the app, not by the bank yet: a recorded card payment it hasn't taken, a purchase from the last 3 days
+    NEXT_MONTH,   // in the bank this month, counted toward next month (an end-of-month paycheck): no fix needed
     UNEXPLAINED,  // what's left
 }
 
@@ -39,11 +40,12 @@ data class Reconciliation(val bankNow: Long, val appNow: Long, val bankStart: Lo
     /** Net of the between-months group: 0 when the carry-over agrees with the bank once timing is counted. */
     val betweenMonths get() = diffs.filter { it.betweenMonths }.sumOf { it.cents }
     /** The items to look at: this month's differences (what's on its way is listed apart). */
-    val items get() = diffs.filter { !it.betweenMonths && it.kind != DiffKind.ON_ITS_WAY && it.kind != DiffKind.HOLD }
+    val items get() = diffs.filter { !it.betweenMonths && it.kind !in setOf(DiffKind.ON_ITS_WAY, DiffKind.HOLD, DiffKind.NEXT_MONTH) }
     val onItsWay get() = diffs.filter { it.kind == DiffKind.ON_ITS_WAY }
     val holds get() = diffs.filter { it.kind == DiffKind.HOLD }
+    val nextMonth get() = diffs.filter { it.kind == DiffKind.NEXT_MONTH }
     /** The gap once what's on its way has arrived: 0 means nothing to fix. */
-    val off get() = gap - onItsWay.sumOf { it.cents } - holds.sumOf { it.cents }
+    val off get() = gap - onItsWay.sumOf { it.cents } - holds.sumOf { it.cents } - nextMonth.sumOf { it.cents }
 }
 
 // "CHASE CREDIT CRD EPAY ...": a credit card payment leaving the bank account
@@ -54,11 +56,12 @@ private const val DAYS = 3L  // a purchase and its bank transaction can be this 
  * bankNow: the checking account's available balance. feed: its transactions from a little before the month started to
  * today (cents > 0 = out), pending ones included, like the balance. b: the app's balance for the month. filed: purchases
  * budgeted to the month. unfiled: Inbox purchases dated in the month. deposits: deposits not filed yet. lines: the month's
- * Income and Monthly lines. Bank-account purchases only; card charges count as the card payments that paid them.
+ * Income and Monthly lines. ahead: dated this month, counted toward a later one. Bank-account purchases only; card
+ * charges count as the card payments that paid them.
  */
 fun reconcile(month: YearMonth, bankNow: Long, feed: List<FeedTxn>, b: Balance, filed: List<Txn>, unfiled: List<Txn>,
               deposits: List<Txn>, lines: List<Line>, today: LocalDate, transfers: List<Txn> = emptyList(),
-              paymentsOnTheirWay: Long = 0): Reconciliation {
+              paymentsOnTheirWay: Long = 0, ahead: List<Txn> = emptyList()): Reconciliation {
     val first = month.atDay(1)
     val diffs = mutableListOf<Diff>()
     val bankFeed = feed.filter { !it.account.contains("Credit") }
@@ -123,6 +126,16 @@ fun reconcile(month: YearMonth, bankNow: Long, feed: List<FeedTxn>, b: Balance, 
         val f = unused.firstOrNull { it.id == t.feedId }
             ?: unused.filter { it.cents == t.amountCents && within(it.date, t.date) }.minByOrNull { abs(ChronoUnit.DAYS.between(it.date, LocalDate.parse(t.date))) }
         if (f != null) take(f) else diffs += Diff(DiffKind.APP_ONLY, "${t.merchant} (transfer) isn't in the bank", t.amountCents, LocalDate.parse(t.date), txn = t)
+    }
+
+    // in the bank this month, counted toward next month: an end-of-month paycheck filed to next month's line
+    for (t in ahead) {
+        val e = bankEffect(t).takeIf { it != 0L } ?: continue
+        val f = unused.firstOrNull { it.id == t.feedId }
+            ?: unused.filter { it.cents == -e && within(it.date, t.date) }.minByOrNull { abs(ChronoUnit.DAYS.between(it.date, LocalDate.parse(t.date))) }
+            ?: continue  // not in the bank yet either: nothing to explain
+        take(f)
+        diffs += Diff(DiffKind.NEXT_MONTH, "${t.merchant} (${f.date.format(SHORT)}) counts toward ${monthAbbr(t.budgetMonth)}", e, f.date, f, t)
     }
 
     // a charge and its REVERSAL both still pending: they cancel, and neither is in the app (the app followed the re-charge)

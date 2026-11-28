@@ -139,8 +139,8 @@ const val TIP_LIMIT = 1.35  // a settled amount up to 35% over the alert is the 
  * same account (a bank debit can be a Venmo payment), within 3 days, amount equal, within the tip limit, or unknown
  * (amount-less alert); for the last two the merchant has to fit, or any charge in the window would do (a tip once
  * landed on another shop's charge). Exact amount wins, then the nearest day. Unmatched spending dated addFrom or later is added
- * (older history is already in the app or the sheet).
- * ponytail: money in (refunds, deposits) and transfers are left to the alerts; merchant names aren't compared.
+ * (older history is already in the app or the sheet), and so are credit card refunds (Chase sends no alert for them).
+ * ponytail: money into the bank account (refunds, deposits) is left to the alerts and What's different.
  */
 fun planFeed(feed: List<FeedTxn>, txns: List<Txn>, addFrom: LocalDate): FeedPlan {
     val byFeed = txns.filter { it.feedId != null }.associateBy { it.feedId }
@@ -152,7 +152,7 @@ fun planFeed(feed: List<FeedTxn>, txns: List<Txn>, addFrom: LocalDate): FeedPlan
             if (byFeed[f.id] == null && f.replaces?.let { byFeed[it] } == null && f.date >= addFrom) transfers += f
             continue
         }
-        if (f.cents <= 0 || (f.category in NOT_SPENDING && !isPersonPayment(f)) || CARD_PAYMENT.containsMatchIn(f.raw)) continue
+        if (!isCardRefund(f) && (f.cents <= 0 || (f.category in NOT_SPENDING && !isPersonPayment(f)) || CARD_PAYMENT.containsMatchIn(f.raw))) continue
         (byFeed[f.id] ?: f.replaces?.let { byFeed[it] })?.let { t ->
             val changed = t.amountCents != f.cents || t.merchant in PLACEHOLDER_MERCHANTS
             // a link to another merchant's charge (an old bad match) never moves the amount again
@@ -162,13 +162,16 @@ fun planFeed(feed: List<FeedTxn>, txns: List<Txn>, addFrom: LocalDate): FeedPlan
         }
         val m = open.filter { t ->
             accountsMatch(f.account, t.account) && abs(ChronoUnit.DAYS.between(LocalDate.parse(t.date), f.date)) <= 3 &&
-                ((t.amountCents == 0L && feedFits(t.merchant, f)) || t.amountCents == f.cents ||
+                ((t.amountCents == 0L && f.cents > 0 && feedFits(t.merchant, f)) || t.amountCents == f.cents ||
                     (f.cents > t.amountCents && f.cents <= t.amountCents * TIP_LIMIT && feedFits(t.merchant, f)))
         }.minWithOrNull(compareBy({ it.amountCents != f.cents }, { abs(ChronoUnit.DAYS.between(LocalDate.parse(it.date), f.date)) }))
         if (m != null) { open -= m; settle += m to f } else if (f.date >= addFrom) add += f
     }
     return FeedPlan(settle, add, transfers)
 }
+
+/** Money back on the credit card from a merchant: not a payment toward the card, not a transfer. */
+fun isCardRefund(f: FeedTxn) = f.cents < 0 && f.account.contains("Credit") && f.category !in NOT_SPENDING && !CARD_PAYMENT.containsMatchIn(f.raw)
 
 private val REVERSAL = Regex("""(?i)\breversal\b""")
 
@@ -320,6 +323,7 @@ object BankSync {
         setBanks(ctx, items.associate { it.id to it.institution })
         var settled = 0; var added = 0; var cancelled = 0; val problems = mutableListOf<String>()
         renameBankDescriptions(ctx)
+        catchUpCardRefunds(ctx)
         for (item in items) {
             item.available[BANK_ACCOUNT]?.let { Brain.setLiveBalance(ctx, it, System.currentTimeMillis()) }
             if (item.error != null) {
@@ -365,8 +369,8 @@ object BankSync {
             for (f in plan.transfers) { if (dao.feedCount(f.id) > 0) continue; Brain.addTransfer(ctx, f); added++ }
             for (f in plan.add) {
                 if (dao.feedCount(f.id) > 0) continue
-                // a payment to a person could be for anything: ask, like a Venmo alert
-                val id = Brain.ingest(ctx, f.merchant, f.cents, f.date, f.account, f.raw, "feed", autoFile = !isPersonPayment(f)) ?: continue
+                // a payment to a person could be for anything, and a refund belongs with what it refunds: ask
+                val id = Brain.ingest(ctx, f.merchant, f.cents, f.date, f.account, f.raw, "feed", autoFile = !isPersonPayment(f) && f.cents > 0) ?: continue
                 dao.setFeedId(id, f.id); added++
             }
             item.cursor?.let { s(ctx).edit().putString("bank_cursor_${item.id}", it).apply() }  // only after applying
@@ -533,6 +537,21 @@ object BankSync {
      * Purchases that got a raw bank description as their name (before bankName existed) get a clean one. Filed ones are
      * refiled under the new name so the model learns it (and the old description becomes an alias); the sheet follows.
      */
+    /**
+     * Once: card refunds the sync skipped before it added them (the sync's cursor never sends them again). Matched and
+     * added the same way the sync does; ones already in the app (typed in) are linked, not added again.
+     */
+    private suspend fun catchUpCardRefunds(ctx: Context) {
+        if (s(ctx).getBoolean("refunds_caught_up", false) || banks(ctx).isEmpty()) return
+        val dao = AppDb.get(ctx).dao()
+        val refunds = runCatching { history(ctx, 45) }.getOrNull()?.filter { isCardRefund(it) && dao.feedCount(it.id) == 0 } ?: return
+        val from = banks(ctx).keys.minOf { addFrom(ctx, it) }
+        val plan = planFeed(refunds, dao.txnsSince(LocalDate.now().minusDays(50).toString()), from)
+        for ((t, f) in plan.settle) dao.setFeedId(t.id, f.id)
+        for (f in plan.add) Brain.ingest(ctx, f.merchant, f.cents, f.date, f.account, f.raw, "feed", autoFile = false)?.let { dao.setFeedId(it, f.id) }
+        s(ctx).edit().putBoolean("refunds_caught_up", true).apply()
+    }
+
     private suspend fun renameBankDescriptions(ctx: Context) {
         val dao = AppDb.get(ctx).dao()
         for (t in dao.txnsSince(LocalDate.now().minusDays(60).toString())) {

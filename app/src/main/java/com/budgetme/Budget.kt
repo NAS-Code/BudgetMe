@@ -10,7 +10,9 @@ fun isCard(t: Txn) = t.account?.contains("Credit", ignoreCase = true) == true
 fun fromBank(t: Txn) = !isCard(t) || t.cardPaid
 
 /** How much of a purchase has left the bank: all of it, or for a card charge the part paid off so far. */
-fun bankPart(t: Txn) = if (fromBank(t)) t.amountCents else t.cardPaidCents.coerceIn(0, t.amountCents)
+fun bankPart(t: Txn) = if (fromBank(t)) t.amountCents else t.cardPaidCents.coerceIn(minOf(0, t.amountCents), maxOf(0, t.amountCents))  // refunds are negative
+/** What a transaction did to the bank balance: a deposit added its amount, anything else took what left the bank. */
+fun bankEffect(t: Txn) = if (t.status.startsWith("deposit")) t.amountCents else -bankPart(t)
 /** How much is still on the credit card. */
 fun cardPart(t: Txn) = t.amountCents - bankPart(t)
 
