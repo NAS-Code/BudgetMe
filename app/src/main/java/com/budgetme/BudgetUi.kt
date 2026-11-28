@@ -47,9 +47,18 @@ fun BalanceCard(b: Balance?, unpaidCard: Long, isCurrent: Boolean, onPay: () -> 
     val bankFirst = bank?.live == true && !Sheets.isOn(ctx) && System.currentTimeMillis() - bank.at < 6 * 3_600_000L
     Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Column(Modifier.padding(16.dp)) {
-            Text("Wells Fargo balance", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text((if (bankFirst) money(bank!!.bankCents) else b?.let { money(it.total) }) ?: "—",
-                style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            // the bank already holds money counted toward next month (an early paycheck): show both, side by side
+            if (b != null && bank != null && bank.live && bank.nextMonth != 0L) Row(Modifier.fillMaxWidth()) {
+                for ((label, cents) in listOf(bank.asOf.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.US) + " Balance" to b.total,
+                    "Wells Fargo Balance" to bank.bankCents)) Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(money(cents), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                }
+            } else {
+                Text("Wells Fargo balance", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text((if (bankFirst) money(bank!!.bankCents) else b?.let { money(it.total) }) ?: "—",
+                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            }
             if (bankFirst) bank!!.let { k ->
                 val diff = k.off
                 Text(if (diff == 0L) "✓ From Wells Fargo, and BudgetMe agrees"
