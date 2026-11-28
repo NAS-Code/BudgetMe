@@ -80,6 +80,17 @@ class FeedTest {
         assertTrue(!nameFits("Streamly", "Citibik*ride"))
     }
 
+    @Test fun amountlessAlertsFitTheBankDescriptionWhenPlaidRenamesTheMerchant() {
+        // Plaid names the ride "Lyft"; the description still starts with the bike merchant
+        val ride = feed("ride", 147, "2026-11-04", BANK_ACCOUNT, "PURCHASE AUTHORIZED ON 11/03 CITIBIK*RIDE LYFT.COM CA S123456789012345 CARD 1234",
+            "TRANSPORTATION").copy(merchant = "Lyft")
+        val p = planFeed(listOf(ride), listOf(txn(1, 0, "2026-11-03", BANK_ACCOUNT, "Citi Bike")), from)
+        assertEquals(1L to "ride", p.settle.single().let { (t, f) -> t.id to f.id })
+        assertTrue(feedFits("CITIBIK*RIDE in +15555550100", ride))  // the alert's own wording
+        assertTrue(!feedFits("Streamly", ride))
+        assertTrue(!feedFits("Cava", ride.copy(raw = "CA LYFT")))  // a 2-letter first word never fits
+    }
+
     @Test fun tipsOnlyFromTheSameMerchant() {
         // an $11.00 grocery alert must not become another shop's $13.50 charge two days earlier (within the tip limit)
         val grocery = txn(1, 1100, "2026-11-04", merchant = "Corner Grocer")

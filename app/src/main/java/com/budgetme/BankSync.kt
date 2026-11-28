@@ -156,14 +156,14 @@ fun planFeed(feed: List<FeedTxn>, txns: List<Txn>, addFrom: LocalDate): FeedPlan
         (byFeed[f.id] ?: f.replaces?.let { byFeed[it] })?.let { t ->
             val changed = t.amountCents != f.cents || t.merchant in PLACEHOLDER_MERCHANTS
             // a link to another merchant's charge (an old bad match) never moves the amount again
-            if (changed && t.amountCents != 0L && t.merchant !in PLACEHOLDER_MERCHANTS && !nameFits(t.merchant, f.merchant)) continue
+            if (changed && t.amountCents != 0L && t.merchant !in PLACEHOLDER_MERCHANTS && !feedFits(t.merchant, f)) continue
             if (t.feedId != f.id || changed) settle += t to f
             continue
         }
         val m = open.filter { t ->
             accountsMatch(f.account, t.account) && abs(ChronoUnit.DAYS.between(LocalDate.parse(t.date), f.date)) <= 3 &&
-                ((t.amountCents == 0L && nameFits(t.merchant, f.merchant)) || t.amountCents == f.cents ||
-                    (f.cents > t.amountCents && f.cents <= t.amountCents * TIP_LIMIT && nameFits(t.merchant, f.merchant)))
+                ((t.amountCents == 0L && feedFits(t.merchant, f)) || t.amountCents == f.cents ||
+                    (f.cents > t.amountCents && f.cents <= t.amountCents * TIP_LIMIT && feedFits(t.merchant, f)))
         }.minWithOrNull(compareBy({ it.amountCents != f.cents }, { abs(ChronoUnit.DAYS.between(LocalDate.parse(it.date), f.date)) }))
         if (m != null) { open -= m; settle += m to f } else if (f.date >= addFrom) add += f
     }
@@ -183,7 +183,7 @@ fun cancelledCharges(item: FeedItem, txns: List<Txn>): List<Txn> {
     val reversals = item.txns.filter { it.cents < 0 && REVERSAL.containsMatchIn(it.raw) }
     return txns.filter { t ->
         t.feedId != null && (t.feedId in gone || reversals.any { r ->
-            accountsMatch(r.account, t.account) && -r.cents == t.amountCents && nameFits(t.merchant, r.merchant) &&
+            accountsMatch(r.account, t.account) && -r.cents == t.amountCents && feedFits(t.merchant, r) &&
                 abs(ChronoUnit.DAYS.between(LocalDate.parse(t.date), r.date)) <= 3
         })
     }
@@ -219,6 +219,14 @@ fun nameFits(alert: String, bank: String): Boolean {
     val a = merchantKey(alert); val b = merchantKey(bank)
     return a.isNotEmpty() && b.isNotEmpty() && (a in b || b in a || seqRatio(a, b) >= 0.6)
 }
+
+/**
+ * The alert's merchant fits the bank's merchant name, or the first word of the bank's description: Plaid names Citi Bike
+ * rides "Lyft" while the description still reads "CITIBIK*RIDE LYFT.COM".
+ * ponytail: first word only, 4+ letters (a "CA" or "NY" word would fit too much); look further in when a merchant needs it.
+ */
+fun feedFits(alert: String, f: FeedTxn): Boolean = nameFits(alert, f.merchant) ||
+    bankName(f.raw).substringBefore(' ').let { w -> merchantKey(w).length >= 4 && nameFits(alert, w) }
 
 private fun accountsMatch(feed: String, txn: String?) =
     txn == null || txn == feed || (txn == "Venmo" && !feed.contains("Credit"))
