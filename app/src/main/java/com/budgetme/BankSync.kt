@@ -146,7 +146,9 @@ fun planFeed(feed: List<FeedTxn>, txns: List<Txn>, addFrom: LocalDate): FeedPlan
     val byFeed = txns.filter { it.feedId != null }.associateBy { it.feedId }
     val open = txns.filter { it.feedId == null && it.status !in setOf("deposit", "deposit_filed") }.toMutableList()
     val settle = mutableListOf<Pair<Txn, FeedTxn>>(); val add = mutableListOf<FeedTxn>(); val transfers = mutableListOf<FeedTxn>()
+    val reversed = reversedInBatch(feed, byFeed.keys.filterNotNull().toSet())
     for (f in feed.sortedBy { it.date }) {
+        if (f.id in reversed) continue  // charged and taken back: nothing to file
         if (isHold(f)) continue  // tracked apart (BankSync.holds); the real charge is what gets filed
         if (isOwnTransfer(f)) {  // new ones wait under Transfers to file; one already there (or its pending version) is left alone
             if (byFeed[f.id] == null && f.replaces?.let { byFeed[it] } == null && f.date >= addFrom) transfers += f
@@ -184,12 +186,26 @@ fun cancelledCharges(item: FeedItem, txns: List<Txn>): List<Txn> {
     val replaced = item.txns.mapNotNull { it.replaces }.toSet()
     val gone = item.removed.filter { it !in replaced }.toSet()
     val reversals = item.txns.filter { it.cents < 0 && REVERSAL.containsMatchIn(it.raw) }
-    return txns.filter { t ->
-        t.feedId != null && (t.feedId in gone || reversals.any { r ->
-            accountsMatch(r.account, t.account) && -r.cents == t.amountCents && feedFits(t.merchant, r) &&
-                abs(ChronoUnit.DAYS.between(LocalDate.parse(t.date), r.date)) <= 3
-        })
+    val out = txns.filter { it.feedId != null && it.feedId in gone }.toMutableList()
+    for (r in reversals)  // one purchase per reversal: two identical charges and one reversal leave one purchase
+        txns.firstOrNull { t -> t.feedId != null && t !in out && accountsMatch(r.account, t.account) && -r.cents == t.amountCents &&
+            feedFits(t.merchant, r) && abs(ChronoUnit.DAYS.between(LocalDate.parse(t.date), r.date)) <= 3 }?.let { out += it }
+    return out
+}
+
+/**
+ * A charge and its REVERSAL in the same batch (Wells Fargo charged twice, then took one back): both ids, so neither is
+ * added or matched. Never a charge the app already has: cancelledCharges undoes those.
+ */
+fun reversedInBatch(feed: List<FeedTxn>, linked: Set<String>): Set<String> {
+    val out = mutableSetOf<String>()
+    for (r in feed.filter { it.cents < 0 && REVERSAL.containsMatchIn(it.raw) }) {
+        val name = r.merchant.replace(REVERSAL, "").trim()
+        val c = feed.lastOrNull { c -> c.id !in out && c.id !in linked && c.cents == -r.cents && c.account == r.account &&
+            !REVERSAL.containsMatchIn(c.raw) && nameFits(c.merchant, name) && abs(ChronoUnit.DAYS.between(c.date, r.date)) <= 3 } ?: continue
+        out += c.id; out += r.id
     }
+    return out
 }
 
 private val DESC_NOISE = Regex("""(?i)\bref\s*#?\s*\S+|\bon\s+\d{1,2}/\d{1,2}/\d{2,4}|\bx{3,}\d*|\d{3,}""")

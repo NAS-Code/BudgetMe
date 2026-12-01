@@ -103,6 +103,17 @@ class FeedTest {
         assertTrue(!isCardRefund(refund.copy(account = BANK_ACCOUNT)))  // bank refunds stay with the alerts
     }
 
+    @Test fun aChargeAndItsReversalInOneBatchLeaveOnePurchase() {
+        // charged twice, one taken back, all three in the same sync: the alert gets one charge, nothing is added
+        val a = feed("a", 4810, "2026-11-05", BANK_ACCOUNT, "PURCHASE CARDSHOP.CO PORTLAND OR CARD1234", "GENERAL_MERCHANDISE")
+        val b = a.copy(id = "b"); val r = a.copy(id = "r", cents = -4810, raw = "REVERSAL CARDSHOP.CO PORTLAND OR CARD1234")
+        val p = planFeed(listOf(a, b, r), listOf(txn(1, 4810, "2026-11-04", BANK_ACCOUNT, "CARDSHOP.CO in PORTLAND")), from)
+        assertEquals(1, p.settle.size); assertTrue(p.add.isEmpty())
+        // both already in the app (an earlier sync), reversal later: only one is undone
+        val linked = listOf(txn(1, 4810, "2026-11-05", BANK_ACCOUNT, "Cardshop.co", feedId = "a"), txn(2, 4810, "2026-11-05", BANK_ACCOUNT, "Cardshop.co", feedId = "b"))
+        assertEquals(1, cancelledCharges(FeedItem("i", "Bank", listOf(r), null, null), linked).size)
+    }
+
     @Test fun tipsOnlyFromTheSameMerchant() {
         // an $11.00 grocery alert must not become another shop's $13.50 charge two days earlier (within the tip limit)
         val grocery = txn(1, 1100, "2026-11-04", merchant = "Corner Grocer")
