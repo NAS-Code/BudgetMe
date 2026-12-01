@@ -53,6 +53,11 @@ class DebugEdits : BroadcastReceiver() {
                     "#$id ${t.amountCents} -> $cents"
                 }
             }
+            "paybill" -> {  // a filed transfer refiled as paying a bill (--el id <txn> --el line <line id>)
+                val t = dao.txn(i.getLongExtra("id", -1))?.takeIf { it.status == "transfer_filed" } ?: return "not a filed transfer"
+                val line = dao.line(i.getLongExtra("line", -1)) ?: return "no line"
+                Brain.transferPaysBill(ctx, t.id, line); "#${t.id} pays ${line.name} (${line.month})"
+            }
             "add" -> {
                 val merchant = i.getStringExtra("merchant") ?: return "missing merchant"
                 val cents = i.getLongExtra("cents", -1).takeIf { it > 0 } ?: return "missing cents"

@@ -492,6 +492,8 @@ object Brain {
     }
 
     private suspend fun addDeposit(ctx: Context, d: DepositAlert, date: LocalDate, account: String, raw: String): Long {
+        // the bank sync already brought this money in (a transfer from your other account, maybe filed already): not twice
+        sameMoneyIn(AppDb.get(ctx).dao().txnsSince(date.minusDays(3).toString()), d.cents, date, account, fromFeed = true)?.let { return it.id }
         val name = when (d.kind) { "paycheck" -> "Paycheck"; "zelle" -> "Zelle"; else -> "Deposit" }
         val t = Txn(source = "alert", account = account, rawDescriptor = raw, merchant = name, amountCents = d.cents,
             date = date.toString(), budgetMonth = date.month(), status = "deposit", tier = d.kind)

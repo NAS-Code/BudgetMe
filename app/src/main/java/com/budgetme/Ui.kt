@@ -160,9 +160,13 @@ fun InboxScreen(cats: List<Category>, onOpen: (Long) -> Unit, onSearch: () -> Un
             if (transfers.isNotEmpty()) item { Text("Transfers to file (${transfers.size})", style = MaterialTheme.typography.titleMedium) }
             items(transfers, key = { "x${it.id}" }) { t ->
                 val out = t.amountCents > 0
-                val bills by produceState(emptyList<Line>(), t.id) {
-                    value = if (!out) emptyList() else withContext(Dispatchers.IO) {
-                        billSuggestions(t.merchant, t.amountCents, dao.lineList(t.budgetMonth), Brain.learnedBill(ctx, t.rawDescriptor))
+                // suggested bills first; every other unpaid bill of the month behind "Pays another bill…"
+                val billLists by produceState(emptyList<Line>() to emptyList<Line>(), t.id) {
+                    value = if (!out) emptyList<Line>() to emptyList() else withContext(Dispatchers.IO) {
+                        val lines = dao.lineList(t.budgetMonth)
+                        val best = billSuggestions(t.merchant, t.amountCents, lines, Brain.learnedBill(ctx, t.rawDescriptor))
+                        best to lines.filter { it.section == "fixed" && !it.deleted && !isComputed(it) && !it.onCard &&
+                            (it.actualCents ?: 0L) == 0L && it !in best }.sortedBy { it.sort }
                     }
                 }
                 Card(Modifier.fillMaxWidth()) {
@@ -179,7 +183,16 @@ fun InboxScreen(cats: List<Category>, onOpen: (Long) -> Unit, onSearch: () -> Un
                             else "Money moved in from another account. It's in your balance already; what was it?",
                             Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val (bills, others) = billLists
                             for (l in bills) FilledTonalButton(onClick = { Brain.scope.launch { Brain.transferPaysBill(ctx, t.id, l) } }) { Text("Pays ${l.name}") }
+                            if (others.isNotEmpty()) Box {
+                                var menu by remember { mutableStateOf(false) }
+                                OutlinedButton(onClick = { menu = true }) { Text(if (bills.isEmpty()) "Pays a bill…" else "Pays another bill…") }
+                                DropdownMenu(menu, { menu = false }) {
+                                    for (l in others) DropdownMenuItem(text = { Text(l.name) },
+                                        onClick = { menu = false; Brain.scope.launch { Brain.transferPaysBill(ctx, t.id, l) } })
+                                }
+                            }
                             Button(onClick = { Brain.scope.launch { Brain.fileTransfer(ctx, t.id) } }) {
                                 Text(if (out) "Moved to my account" else "Moved from my account")
                             }

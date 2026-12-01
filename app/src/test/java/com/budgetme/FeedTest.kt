@@ -114,6 +114,21 @@ class FeedTest {
         assertEquals(1, cancelledCharges(FeedItem("i", "Bank", listOf(r), null, null), linked).size)
     }
 
+    @Test fun moneyInIsCountedOnceWhicheverComesFirst() {
+        val xferIn = feed("x", -6400, "2026-11-30", BANK_ACCOUNT, "ONLINE TRANSFER FROM SAVINGS", "TRANSFER_IN")
+        // the deposit alert came first: the transfer links to it instead of waiting under Transfers to file
+        val alert = txn(1, 6400, "2026-11-30", BANK_ACCOUNT, "Deposit", status = "deposit")
+        val p = planFeed(listOf(xferIn), listOf(alert), from)
+        assertEquals(listOf(1L to "x"), p.link.map { (t, f) -> t.id to f.id }); assertTrue(p.transfers.isEmpty())
+        assertTrue(planFeed(listOf(xferIn), emptyList(), from).transfers.isNotEmpty())  // no alert: ask as usual
+        // the transfer came first and was filed as income: the alert finds it
+        val filed = txn(2, 6400, "2026-11-30", BANK_ACCOUNT, "Online Transfer From Savings", feedId = "x", status = "deposit_filed")
+        assertEquals(2L, sameMoneyIn(listOf(filed), 6400, LocalDate.parse("2026-12-01"), BANK_ACCOUNT, fromFeed = true)?.id)
+        val waiting = filed.copy(status = "transfer", amountCents = -6400)  // still under Transfers to file
+        assertEquals(2L, sameMoneyIn(listOf(waiting), 6400, LocalDate.parse("2026-12-01"), BANK_ACCOUNT, fromFeed = true)?.id)
+        assertEquals(null, sameMoneyIn(listOf(filed), 6500, LocalDate.parse("2026-12-01"), BANK_ACCOUNT, fromFeed = true))
+    }
+
     @Test fun tipsOnlyFromTheSameMerchant() {
         // an $11.00 grocery alert must not become another shop's $13.50 charge two days earlier (within the tip limit)
         val grocery = txn(1, 1100, "2026-11-04", merchant = "Corner Grocer")

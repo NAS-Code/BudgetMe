@@ -100,8 +100,22 @@ fun bankName(raw: String): String {
     return cleanMerchant(words.joinToString(" ")).ifEmpty { cleanMerchant(raw) }
 }
 
-/** transfers: money moved between your own accounts, for Transfers to file (not purchases, but they move the balance). */
-data class FeedPlan(val settle: List<Pair<Txn, FeedTxn>>, val add: List<FeedTxn>, val transfers: List<FeedTxn> = emptyList())
+/**
+ * transfers: money moved between your own accounts, for Transfers to file (not purchases, but they move the balance).
+ * link: money in the app already has from a deposit alert; only the bank's id is recorded.
+ */
+data class FeedPlan(val settle: List<Pair<Txn, FeedTxn>>, val add: List<FeedTxn>, val transfers: List<FeedTxn> = emptyList(),
+                    val link: List<Pair<Txn, FeedTxn>> = emptyList())
+
+/**
+ * The same money in, already in the app: a deposit (filed or not) or a transfer in, same amount, account, within 3 days.
+ * fromFeed: only ones the bank sync brought in; otherwise only ones from an alert (not linked to the bank yet).
+ */
+fun sameMoneyIn(txns: List<Txn>, cents: Long, date: LocalDate, account: String?, fromFeed: Boolean): Txn? = txns.firstOrNull { t ->
+    (t.feedId != null) == fromFeed && (t.account == null || account == null || t.account == account) &&
+        abs(ChronoUnit.DAYS.between(LocalDate.parse(t.date), date)) <= 3 &&
+        ((t.status.startsWith("deposit") && t.amountCents == cents) || (t.status.startsWith("transfer") && t.amountCents == -cents))
+}
 
 private val TRANSFER_WORDS = Regex("""(?i)\b(?:online\s+)?transfer\s+(?:to|from)\b""")
 /**
@@ -146,12 +160,17 @@ fun planFeed(feed: List<FeedTxn>, txns: List<Txn>, addFrom: LocalDate): FeedPlan
     val byFeed = txns.filter { it.feedId != null }.associateBy { it.feedId }
     val open = txns.filter { it.feedId == null && it.status !in setOf("deposit", "deposit_filed") }.toMutableList()
     val settle = mutableListOf<Pair<Txn, FeedTxn>>(); val add = mutableListOf<FeedTxn>(); val transfers = mutableListOf<FeedTxn>()
+    val link = mutableListOf<Pair<Txn, FeedTxn>>(); val alertsIn = txns.toMutableList()
     val reversed = reversedInBatch(feed, byFeed.keys.filterNotNull().toSet())
     for (f in feed.sortedBy { it.date }) {
         if (f.id in reversed) continue  // charged and taken back: nothing to file
         if (isHold(f)) continue  // tracked apart (BankSync.holds); the real charge is what gets filed
         if (isOwnTransfer(f)) {  // new ones wait under Transfers to file; one already there (or its pending version) is left alone
-            if (byFeed[f.id] == null && f.replaces?.let { byFeed[it] } == null && f.date >= addFrom) transfers += f
+            if (byFeed[f.id] == null && f.replaces?.let { byFeed[it] } == null && f.date >= addFrom) {
+                // money in that a deposit alert already brought in: link it, don't ask again
+                val d = if (f.cents < 0) sameMoneyIn(alertsIn, -f.cents, f.date, f.account, fromFeed = false) else null
+                if (d != null) { alertsIn -= d; link += d to f } else transfers += f
+            }
             continue
         }
         if (!isCardRefund(f) && (f.cents <= 0 || (f.category in NOT_SPENDING && !isPersonPayment(f)) || CARD_PAYMENT.containsMatchIn(f.raw))) continue
@@ -169,7 +188,7 @@ fun planFeed(feed: List<FeedTxn>, txns: List<Txn>, addFrom: LocalDate): FeedPlan
         }.minWithOrNull(compareBy({ it.amountCents != f.cents }, { abs(ChronoUnit.DAYS.between(LocalDate.parse(it.date), f.date)) }))
         if (m != null) { open -= m; settle += m to f } else if (f.date >= addFrom) add += f
     }
-    return FeedPlan(settle, add, transfers)
+    return FeedPlan(settle, add, transfers, link)
 }
 
 /** Money back on the credit card from a merchant: not a payment toward the card, not a transfer. */
@@ -382,6 +401,7 @@ object BankSync {
                 dao.setFeedId(t.id, f.id)
             }
             // and never the same bank transaction twice, whatever ran before
+            for ((t, f) in plan.link) dao.setFeedId(t.id, f.id)
             for (f in plan.transfers) { if (dao.feedCount(f.id) > 0) continue; Brain.addTransfer(ctx, f); added++ }
             for (f in plan.add) {
                 if (dao.feedCount(f.id) > 0) continue
