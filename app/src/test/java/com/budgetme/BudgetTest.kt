@@ -25,6 +25,16 @@ class BudgetTest {
         assertEquals(999L, balance(lines.filter { it.id != 2L }, filed, emptyList(), 999).carryIn)
     }
 
+    @Test fun theAccountTransfersLineIsForTheSheetOnly() {
+        // $90 moved out, $30 moved back in: the sheet's line says -$60; the app counts the transfers themselves, once
+        val out = t(1, 9000, BANK_ACCOUNT).copy(status = "transfer_filed"); val back = t(2, -3000, BANK_ACCOUNT).copy(status = "transfer_filed")
+        assertEquals(-6000L, transfersLineCents(listOf(out, back)))
+        val lines = listOf(line(1, "income", "Extra Leftover", 0, 50000), line(2, "income", TRANSFERS_LINE, null, -6000))
+        val b = balance(lines, emptyList(), emptyList(), null, transfers = listOf(out, back))
+        assertEquals(44000L, b.total); assertEquals(0L, b.income)
+        assertTrue(depositGuess(lines, 1000, "deposit").none(::isTransfersLine))
+    }
+
     @Test fun aCardRefundLowersWhatsOwed() {
         val charge = t(1, 4000, CARD_ACCOUNT); val refund = t(2, -1500, CARD_ACCOUNT)
         assertEquals(0L, bankPart(refund)); assertEquals(-1500L, cardPart(refund))

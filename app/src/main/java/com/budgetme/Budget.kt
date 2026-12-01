@@ -24,6 +24,16 @@ fun isCarry(l: Line) = l.section == "income" && l.name.trim().lowercase() in CAR
 fun isSurplusIn(l: Line) = l.section == "income" && l.name.trim().equals("monthly surplus", true)
 fun isComputed(l: Line) = isCarry(l) || isSurplusIn(l)
 
+/**
+ * Money moved between your own accounts, as one income line the app keeps for the sheet: the sheet has no transfers, so
+ * without it the sheet's balance (and next month's carry-over) misses them. Negative = moved out. Not in Total Surplus. The
+ * app counts transfers itself, so its own math skips this line.
+ */
+const val TRANSFERS_LINE = "Account Transfers"
+fun isTransfersLine(l: Line) = l.section == "income" && l.name.trim().equals(TRANSFERS_LINE, true)
+/** The line's amount for a month's transfers (out +, in -, like the bank): money in minus money out. */
+fun transfersLineCents(transfers: List<Txn>) = -transfers.sumOf { it.amountCents }
+
 data class Balance(
     val carryIn: Long,       // last month's closing balance (the sheet's Monthly Surplus + Extra Leftover actuals)
     val income: Long,        // income actuals (without the carry-over)
@@ -56,7 +66,7 @@ fun balance(lines: List<Line>, filed: List<Txn>, unfiled: List<Txn>, prevBalance
     val live = lines.filter { !it.deleted }
     val carried = live.filter { isComputed(it) && it.actualCents != null }
     val carry = if (carried.isNotEmpty()) carried.sumOf { it.actualCents!! } else prevBalance ?: 0
-    val income = live.filter { it.section == "income" && !isComputed(it) }
+    val income = live.filter { it.section == "income" && !isComputed(it) && !isTransfersLine(it) }
     fun inBudget(t: Txn) = budgeted == null || t.categoryId in budgeted
     return Balance(carry,
         income.sumOf { it.actualCents ?: 0 },
@@ -129,7 +139,7 @@ fun paycheckGoesToNextMonth(thisMonth: List<Line>) =
  * estimate first; anything else to a catch-all line ("Other"), then lines without an estimate, in sheet order.
  */
 fun depositGuess(lines: List<Line>, cents: Long, kind: String): List<Line> {
-    val income = lines.filter { it.section == "income" && !it.deleted && !isComputed(it) }
+    val income = lines.filter { it.section == "income" && !it.deleted && !isComputed(it) && !isTransfersLine(it) }
     fun empty(l: Line) = l.actualCents == null || l.actualCents == 0L
     fun estimated(l: Line) = (l.estimateCents ?: 0) != 0L
     return if (kind == "paycheck") income.sortedWith(compareBy({ if (empty(it) && estimated(it)) 0 else 1 },

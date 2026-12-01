@@ -281,6 +281,17 @@ object Brain {
         Sheets.request(ctx)
     }
 
+    /** Before a sheet sync: the month's Account Transfers line matches its transfers (made when the first one comes). */
+    suspend fun refreshTransfersLine(ctx: Context, month: String) {
+        val dao = AppDb.get(ctx).dao()
+        val cents = transfersLineCents(dao.transfersIn(month))
+        val lines = dao.lineList(month)
+        val l = lines.firstOrNull { isTransfersLine(it) && !it.deleted }
+        if (l == null && cents != 0L) dao.save(Line(month = month, section = "income", name = TRANSFERS_LINE, estimateCents = null,
+            actualCents = cents, sort = (lines.maxOfOrNull { it.sort } ?: 0) + 1, inSurplus = false))
+        else if (l != null && (l.actualCents ?: 0L) != cents) dao.save(l.copy(actualCents = cents))
+    }
+
     suspend fun saveLine(ctx: Context, l: Line, renamedFrom: String? = null) {
         val dao = AppDb.get(ctx).dao()
         dao.save(l)
@@ -457,7 +468,7 @@ object Brain {
     /** "Moved to / from my account": a transfer, recorded. The balance already counts it; budgets and surplus don't. */
     suspend fun fileTransfer(ctx: Context, id: Long) {
         val dao = AppDb.get(ctx).dao(); val t = dao.txn(id) ?: return
-        dao.update(t.copy(status = "transfer_filed")); refreshReview(ctx)
+        dao.update(t.copy(status = "transfer_filed")); refreshReview(ctx); Sheets.request(ctx)
     }
     /** The bill a transfer pays (a savings fund, a loan): that bill is paid, and the next time this transfer appears it's suggested first. */
     suspend fun transferPaysBill(ctx: Context, id: Long, line: Line) {

@@ -332,6 +332,7 @@ object Sheets {
         val cats = Brain.categories(ctx).filter { !it.archived }
         val now = YearMonth.now()
         val window = listOf(now.minusMonths(1), now, now.plusMonths(1)).map { it.toString() }
+        if (!preview) window.forEach { Brain.refreshTransfersLine(ctx, it) }
         var absorbed = 0
         repeat(4) {  // a structural change (new tab, inserted rows, merged alerts) means re-reading before writing
             val props = api(ctx, "GET", "?fields=sheets.properties(sheetId,title,index)").getJSONArray("sheets")

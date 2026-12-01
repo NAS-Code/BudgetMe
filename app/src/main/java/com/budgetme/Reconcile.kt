@@ -106,7 +106,7 @@ fun reconcile(month: YearMonth, bankNow: Long, feed: List<FeedTxn>, b: Balance, 
 
     // --- Monthly bills and income (no dates: a bank transaction with the amount, this month first; one in the days before
     // the 1st is a bill or paycheck counted toward this month, like an end-of-month paycheck) ---
-    for (l in lines.filter { !it.deleted && !isComputed(it) && it.actualCents != null && it.actualCents != 0L }) {
+    for (l in lines.filter { !it.deleted && !isComputed(it) && !isTransfersLine(it) && it.actualCents != null && it.actualCents != 0L }) {
         if (l.section == "fixed" && l.onCard) continue
         val out = l.section == "fixed"
         val cents = if (out) l.actualCents!! else -l.actualCents!!
