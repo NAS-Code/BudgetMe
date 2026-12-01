@@ -470,6 +470,7 @@ fun MonthScreen(cats: List<Category>, onOpen: (Long) -> Unit) {
     val bankCheck by produceState<Brain.BankCheck?>(null, ym, bal) { value = withContext(Dispatchers.IO) { Brain.bankCheck(ctx, ym) } }
     var paying by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
     val m = YearMonth.parse(ym)
     val today = LocalDate.now()
     val isCurrent = m == YearMonth.from(today)
@@ -490,10 +491,15 @@ fun MonthScreen(cats: List<Category>, onOpen: (Long) -> Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { ym = m.minusMonths(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
-            Text(m.format(DateTimeFormatter.ofPattern("MMMM yyyy")), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center)
+            Row(Modifier.weight(1f).clickable { picking = true }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(m.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleLarge)
+                Icon(Icons.Filled.ArrowDropDown, "Pick a month")
+            }
             IconButton(onClick = { ym = m.plusMonths(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month") }
         }
+        if (!isCurrent) TextButton(onClick = { ym = YearMonth.now().toString() }, Modifier.align(Alignment.CenterHorizontally)) { Text("Back to this month") }
+        if (picking) MonthPicker(m, onDone = { picking = false }) { ym = it.toString(); picking = false }
         SpendHero(budgetTotal, spentTotal, m, if (isCurrent) today else null)
         val rings = shown.filter { (it.budgetCents ?: 0) > 0 }
         if (rings.isNotEmpty()) Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -1084,4 +1090,38 @@ fun SetupScreen(onDone: () -> Unit) {
             else Button(enabled = !saving, onClick = ::finish) { Text("Finish") }
         }
     } }
+}
+
+/** Tap the month name: a year with ‹ › and its 12 months. Months with nothing in them are greyed out. */
+@Composable
+fun MonthPicker(current: YearMonth, onDone: () -> Unit, onPick: (YearMonth) -> Unit) {
+    val ctx = LocalContext.current
+    val now = YearMonth.now()
+    val withData by produceState(emptySet<String>()) { value = withContext(Dispatchers.IO) { AppDb.get(ctx).dao().allMonths().toSet() } }
+    val first = withData.minOrNull()?.let(YearMonth::parse)?.year ?: current.year
+    val last = maxOf(now.year, withData.maxOrNull()?.let(YearMonth::parse)?.year ?: now.year)
+    var year by remember { mutableIntStateOf(current.year) }
+    AlertDialog(onDismissRequest = onDone,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { year-- }, enabled = year > first) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous year") }
+                Text("$year", Modifier.weight(1f), textAlign = TextAlign.Center)
+                IconButton(onClick = { year++ }, enabled = year < last) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next year") }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (row in (1..12).chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (mo in row) {
+                        val ym = YearMonth.of(year, mo)
+                        val label = ym.format(DateTimeFormatter.ofPattern("MMM"))
+                        val enabled = ym.toString() in withData || ym == now
+                        if (ym == current) Button(onClick = { onPick(ym) }, Modifier.weight(1f)) { Text(label) }
+                        else OutlinedButton(onClick = { onPick(ym) }, Modifier.weight(1f), enabled = enabled) { Text(label) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onPick(now) }) { Text("This month") } },
+        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } })
 }

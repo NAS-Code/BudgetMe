@@ -129,6 +129,7 @@ interface Dao_ {
     @Query("SELECT COUNT(*) FROM Txn WHERE feedId = :feedId") suspend fun feedCount(feedId: String): Int
 
     @Query("SELECT DISTINCT budgetMonth FROM Txn WHERE sheetHash IS NOT NULL") suspend fun linkedMonths(): List<String>
+    @Query("SELECT DISTINCT budgetMonth FROM Txn") suspend fun allMonths(): List<String>
     @Query("SELECT * FROM Txn WHERE budgetMonth IN (:months)") suspend fun inMonths(months: List<String>): List<Txn>
     @Query("SELECT * FROM Txn WHERE id IN (:ids)") suspend fun byIds(ids: List<Long>): List<Txn>
     @Query("UPDATE Txn SET sheetHash = :hash WHERE id = :id") suspend fun setSheetHash(id: Long, hash: String?)
