@@ -452,9 +452,9 @@ object Brain {
         val outLater = dao.monthList(month).filter(later).sumOf(::bankPart) +
             dao.unfiledBankList(month).filter(later).sumOf { it.amountCents }
         val inLater = dao.depositsIn(month).filter(later).sumOf { it.amountCents }
-        // already in the bank but counted toward next month (an end-of-month paycheck): the bank has it, so add it here
-        val early = dao.depositsCountedLater(month).filter { !later(it) }.sumOf { it.amountCents }
-        return BankCheck(p.getLong("bank_balance_cents", 0), asOf, b.total + outLater - inLater + early)
+        // already in the bank but counted toward next month (an end-of-month paycheck, a purchase filed to next month)
+        val early = dao.aheadList(month).filter { !later(it) }.sumOf(::bankEffect)
+        return BankCheck(p.getLong("bank_balance_cents", 0), asOf, b.total + outLater - inLater, nextMonth = early)
     }
 
     // ---------- transfers between your own accounts (Inbox > Transfers to file) ----------
