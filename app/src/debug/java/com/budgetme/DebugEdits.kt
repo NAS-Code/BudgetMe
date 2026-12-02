@@ -78,7 +78,7 @@ class DebugEdits : BroadcastReceiver() {
                 "${r.merchantType} | " + r.probs.entries.sortedByDescending { it.value }.joinToString { "${it.key} ${"%.2f".format(it.value)}" }
             }
             "check" -> BankSync.checkBank(ctx)  // like Settings > Check the bank now
-            "sheet" -> Sheets.sync(ctx, Sheets.Mode.MANUAL)
+            "sheet" -> Sheets.sync(ctx, if (i.getStringExtra("mode") == "preview") Sheets.Mode.PREVIEW else Sheets.Mode.MANUAL)
             "feed" -> {  // this month's bank transactions whose description contains q (raw, for diagnosing)
                 val q = i.getStringExtra("q").orEmpty()
                 BankSync.monthFeed(ctx, java.time.YearMonth.now()).first.filter { it.raw.contains(q, ignoreCase = true) }

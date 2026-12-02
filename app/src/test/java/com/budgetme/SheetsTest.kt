@@ -38,6 +38,13 @@ class SheetsTest {
         assertEquals("Venmo" to "pizza", splitDescription("Venmo (pizza)"))
     }
 
+    @Test fun aCardPaymentIsNotABigChange() {
+        val bar = tab.rows[0]  // on the card in the sheet
+        val t = txn(7, "fun", 2450, "2026-10-06", "Corner Bar", rowState(bar), 1)
+        assertTrue(onlyPaidChanged(bar, t.copy(cardPaid = true)))
+        assertTrue(!onlyPaidChanged(bar, t.copy(cardPaid = true, amountCents = 2000)))  // anything else still counts
+    }
+
     @Test fun reconcilesBothDirections() {
         val bar = tab.rows[0]
         val agreed = rowState(bar)

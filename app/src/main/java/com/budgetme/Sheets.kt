@@ -174,6 +174,8 @@ private fun norm(s: String) = s.replace(Regex("""\s+"""), " ").trim().lowercase(
 /** What both sides are compared on. Txn.sheetHash holds the value both sides agreed on at the last sync. */
 fun rowState(r: SheetRow) = listOf(r.section.month, r.section.categoryId, r.section.week ?: "", r.cents ?: "", norm(r.description),
     r.date ?: YearMonth.parse(r.section.month).atDay(15), if (r.onCard) "card" else r.paidCents?.let { "split:$it" } ?: "bank").joinToString("|")
+/** Only paid / not paid differs (a card payment marks many charges paid at once): routine, not a reason to stop a sync. */
+fun onlyPaidChanged(r: SheetRow, t: Txn) = rowState(r).substringBeforeLast('|') == txnState(t).substringBeforeLast('|')
 fun txnState(t: Txn) = listOf(t.budgetMonth, t.categoryId, t.funWeek ?: "", t.amountCents.takeIf { it != 0L } ?: "",
     norm(describe(t.merchant, t.note)), t.date, when {
         fromBank(t) -> "bank"
@@ -395,7 +397,7 @@ object Sheets {
             val plan = planSync(tabs, txns, syncCats, window.toSet(), maxId)
             val linePlan = planLines(tabs.flatMap { it.lines }, appLines, tabs.map { it.month }.toSet())
             val gone = plan.delete.size + linePlan.remove.count { !it.deleted }
-            val rewrites = plan.write.size + plan.clear.size + linePlan.write.size + linePlan.clear.size
+            val rewrites = plan.write.count { (r, t) -> !onlyPaidChanged(r, t) } + plan.clear.size + linePlan.write.size + linePlan.clear.size
             if (mode == Mode.AUTO && rewrites > MAX_AUTO_REWRITES) throw SyncProblem("This sync would change $rewrites existing rows in the sheet, " +
                 "so nothing was written. Check with Preview, then use Sync now.")
             if (gone > MAX_DELETES) throw SyncProblem("$gone purchases or lines disappeared from the sheet at once, so nothing was deleted. Check the sheet, then sync again.")
