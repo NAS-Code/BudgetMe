@@ -254,6 +254,15 @@ object Brain {
      * A purchase that's really a Monthly bill: its amount goes into that bill's actual (on the card if the purchase was),
      * and it stops being a purchase (unlearned, and its row leaves the sheet's purchase sections).
      */
+    /** Paid from a Saving-for bucket: out of every category, the surplus and the sheet (the Save lines already counted it). */
+    suspend fun payFromSavings(ctx: Context, id: Long, bucket: String) {
+        val dao = AppDb.get(ctx).dao()
+        val t = dao.txn(id) ?: return
+        if (filed(t)) withModel(ctx) { it.unlearn(t.merchant, t.amountCents, LocalDate.parse(t.date), t.categoryId!!) }
+        dao.update(t.copy(status = "saved_buy", categoryId = null, funWeek = null, tier = "saved:$bucket", note = "$bucket (from savings)"))
+        cancel(ctx, id); refreshReview(ctx); Sheets.request(ctx)
+    }
+
     suspend fun fileAsBill(ctx: Context, id: Long, month: String, lineId: Long?, newName: String, cents: Long? = null) {
         val dao = AppDb.get(ctx).dao()
         val t = dao.txn(id) ?: return
@@ -408,13 +417,17 @@ object Brain {
      * last 3 days not in the feed); when the gap is exactly that, they agree.
      */
     data class BankCheck(val bankCents: Long, val asOf: LocalDate, val appCents: Long, val live: Boolean = false, val at: Long = 0,
-                         val onItsWay: Long = 0, val holds: Long = 0, val nextMonth: Long = 0) {
+                         val onItsWay: Long = 0, val holds: Long = 0, val nextMonth: Long = 0, val saved: Long = 0,
+                         val savedFor: List<String> = emptyList()) {
         /**
          * holds: merchants' temporary charges the bank is holding, which BudgetMe doesn't count; they clear by themselves.
          * nextMonth: what the bank already has from this month that counts toward next month (an end-of-month paycheck).
          */
-        val off get() = bankCents - appCents - onItsWay + holds - nextMonth
+        val off get() = bankCents - appCents - onItsWay + holds - nextMonth - saved  // saved: in the bank, set aside in BudgetMe
     }
+
+    /** Purchases paid from savings but still on the card: BudgetMe counted them when they were saved, the bank hasn't paid yet. */
+    suspend fun savedBuysOnCard(ctx: Context) = AppDb.get(ctx).dao().unpaidCardList().filter { it.status == "saved_buy" }.sumOf(::cardPart)
 
     /** Bank purchases from the last 3 days the bank feed hasn't shown yet (typed in, a Venmo alert): counted by the app, not yet by the bank. */
     suspend fun purchasesOnTheirWay(ctx: Context, month: String, today: LocalDate = LocalDate.now()): Long {
@@ -439,8 +452,10 @@ object Brain {
         val liveAt = p.getLong("live_balance_at", 0)
         if (liveAt > p.getLong("bank_balance_at", 0) && month == LocalDate.now().month()) {
             val b = monthBalance(ctx, month) ?: return null
+            val sv = Savings.state(ctx, month)
             return BankCheck(p.getLong("live_balance_cents", 0), LocalDate.now(), b.total, live = true, at = liveAt,
-                onItsWay = BankSync.paymentsOnTheirWay(ctx) + purchasesOnTheirWay(ctx, month), holds = BankSync.holdsCents(ctx),
+                onItsWay = BankSync.paymentsOnTheirWay(ctx) + purchasesOnTheirWay(ctx, month) + savedBuysOnCard(ctx),
+                holds = BankSync.holdsCents(ctx), saved = sv.setAside, savedFor = sv.names,
                 nextMonth = AppDb.get(ctx).dao().aheadList(month).filter { it.date <= LocalDate.now().toString() }.sumOf(::bankEffect))
         }
         val at = p.getLong("bank_balance_at", 0).takeIf { it > 0 } ?: return null
@@ -454,7 +469,9 @@ object Brain {
         val inLater = dao.depositsIn(month).filter(later).sumOf { it.amountCents }
         // already in the bank but counted toward next month (an end-of-month paycheck, a purchase filed to next month)
         val early = dao.aheadList(month).filter { !later(it) }.sumOf(::bankEffect)
-        return BankCheck(p.getLong("bank_balance_cents", 0), asOf, b.total + outLater - inLater, nextMonth = early)
+        val sv = Savings.state(ctx, month)
+        return BankCheck(p.getLong("bank_balance_cents", 0), asOf, b.total + outLater - inLater, nextMonth = early,
+            onItsWay = savedBuysOnCard(ctx), saved = sv.setAside, savedFor = sv.names)
     }
 
     // ---------- transfers between your own accounts (Inbox > Transfers to file) ----------

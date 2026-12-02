@@ -1,6 +1,8 @@
 package com.budgetme
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -48,8 +50,10 @@ fun BalanceCard(b: Balance?, unpaidCard: Long, isCurrent: Boolean, onPay: () -> 
     Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Column(Modifier.padding(16.dp)) {
             // the bank already holds money counted toward next month (an early paycheck): show both, side by side
-            if (b != null && bank != null && bank.live && bank.nextMonth != 0L) Row(Modifier.fillMaxWidth()) {
-                for ((label, cents) in listOf(bank.asOf.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.US) + " Balance" to b.total,
+            // ...or money is set aside in Saving for (still in the bank, not in BudgetMe's balance)
+            if (b != null && bank != null && ((bank.live && bank.nextMonth != 0L) || bank.saved != 0L)) Row(Modifier.fillMaxWidth()) {
+                val monthName = bank.asOf.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.US)
+                for ((label, cents) in listOf((if (bank.saved != 0L) "After savings" else "$monthName Balance") to b.total,
                     "Wells Fargo Balance" to bank.bankCents)) Column(Modifier.weight(1f)) {
                     Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(money(cents), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
@@ -72,6 +76,7 @@ fun BalanceCard(b: Balance?, unpaidCard: Long, isCurrent: Boolean, onPay: () -> 
                     .format(DateTimeFormatter.ofPattern("h:mm a")) else "on " + k.asOf.format(DateTimeFormatter.ofPattern("MMM d"))
                 Text(if (diff == 0L && k.holds != 0L) "✓ Matches Wells Fargo ($whenText) apart from ${money(k.holds)} in temporary holds"
                     else if (diff == 0L && k.onItsWay != 0L) "✓ Matches Wells Fargo ($whenText) once ${money(k.onItsWay)} on its way arrives"
+                    else if (diff == 0L && k.saved != 0L) "✓ Matches Wells Fargo ($whenText); ${money(k.saved)} set aside for ${k.savedFor.joinToString(", ")}"
                     else if (diff == 0L && k.nextMonth != 0L) "✓ Matches Wells Fargo ($whenText); ${money(Math.abs(k.nextMonth))} there already counts toward next month"
                     else if (diff == 0L) "✓ Matches Wells Fargo ($whenText)"
                     else "Wells Fargo says ${money(k.bankCents)} $whenText · off by ${money(Math.abs(diff))}",
@@ -412,7 +417,7 @@ fun BankCheckDialog(b: Balance, month: String, lines: List<Line>, unfiled: List<
                 Brain.setLiveBalance(ctx, available, System.currentTimeMillis())
                 reconcile(ym, available, feed, bal, dao.monthList(month), dao.unfiledBankList(month), dao.depositsIn(month),
                     dao.lineList(month), LocalDate.now(), dao.transfersIn(month), BankSync.paymentsOnTheirWay(ctx, feed = feed),
-                    dao.aheadList(month))
+                    dao.aheadList(month), Savings.state(ctx, month))
             }.getOrElse { it }
         }
     }
@@ -452,6 +457,16 @@ fun BankCheckDialog(b: Balance, month: String, lines: List<Line>, unfiled: List<
                                 Text(money(Math.abs(d.cents)), style = MaterialTheme.typography.bodySmall)
                             }
                             Text("BudgetMe has already counted these; the bank will in a day or two. Nothing to do.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (r.saved.isNotEmpty()) {
+                            HorizontalDivider()
+                            Text("Saving for", style = MaterialTheme.typography.labelLarge)
+                            for (d in r.saved) Row {
+                                Text(d.label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                Text(money(d.cents), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text("Still in the bank, but set aside, so BudgetMe's balance doesn't count it. Nothing to do.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (r.nextMonth.isNotEmpty()) {
@@ -572,4 +587,156 @@ fun ManualBankCheckDialog(b: Balance, month: String, lines: List<Line>, unfiled:
             }
         },
         confirmButton = { TextButton(onClick = onDone) { Text("Close") } })
+}
+
+/**
+ * Month tab: Saving-for buckets. Add / Take back changes this month's "Save: <name>" line; Bought it pays a purchase from
+ * the bucket and closes it; Stop saving brings everything back. Shown on any month; money goes into the month on screen.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SavingForCard(month: String, lines: List<Line>) {
+    val ctx = LocalContext.current
+    val dao = remember { AppDb.get(ctx).dao() }
+    var refresh by remember { mutableIntStateOf(0) }
+    val buckets = remember(refresh) { Savings.buckets(ctx) }
+    val saveLines by produceState(emptyList<Line>(), lines, refresh) { value = withContext(Dispatchers.IO) { dao.saveLines() } }
+    var adding by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf<Pair<Bucket, Int>?>(null) }  // +1 add, -1 take back
+    var buying by remember { mutableStateOf<Bucket?>(null) }
+    var stopping by remember { mutableStateOf<Bucket?>(null) }
+    var editing by remember { mutableStateOf<Bucket?>(null) }
+    fun act(work: suspend () -> Unit) { Brain.scope.launch { work(); refresh++ } }
+    val mon = monthAbbr(month)
+    if (buckets.isEmpty()) {
+        TextButton(onClick = { adding = true }) { Text("+ Save up for something") }
+    } else Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Saving for", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { adding = true }) { Text("+ New") }
+            }
+            for (b in buckets) {
+                val saved = savedIn(b.name, saveLines)
+                Column {
+                    Row(Modifier.clickable { editing = b }) {
+                        Text(b.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Text("${money(saved)} of ${money(b.targetCents)}")
+                        Icon(Icons.Filled.Edit, "Rename or change the target", Modifier.padding(start = 6.dp).size(18.dp))
+                    }
+                    LinearProgressIndicator(progress = { if (b.targetCents > 0) (saved.toFloat() / b.targetCents).coerceIn(0f, 1f) else 0f },
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = { moving = b to 1 }) { Text("Add ($mon)") }
+                        if (saved > 0) OutlinedButton(onClick = { moving = b to -1 }) { Text("Take back") }
+                        if (saved > 0) Button(onClick = { buying = b }) { Text("Bought it") }
+                        TextButton(onClick = { if (saved == 0L) act { Savings.remove(ctx, b.name) } else stopping = b }) {
+                            Text(if (saved == 0L) "Remove" else "Stop saving")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (adding) {
+        var name by remember { mutableStateOf("") }; var target by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { adding = false }, title = { Text("Save up for") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it }, label = { Text("What (e.g. TV)") }, singleLine = true)
+                    OutlinedTextField(target, { target = it }, label = { Text("How much it costs") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Text("The money stays in Wells Fargo. Each month, put some in with Add: it shows as a \"Save: ${name.ifBlank { "…" }}\" bill.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { TextButton(enabled = name.isNotBlank() && (parseCents(target) ?: 0) > 0,
+                onClick = { Savings.add(ctx, name, parseCents(target)!!); adding = false; refresh++ }) { Text("Start") } },
+            dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })
+    }
+
+    moving?.let { (b, sign) ->
+        var amount by remember { mutableStateOf("") }
+        val saved = savedIn(b.name, saveLines)
+        val cents = parseCents(amount)
+        val ok = cents != null && cents > 0 && (sign > 0 || cents <= saved)
+        AlertDialog(onDismissRequest = { moving = null },
+            title = { Text(if (sign > 0) "Put money toward ${b.name}" else "Take back from ${b.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(amount, { amount = it }, label = { Text("Amount") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Text(if (sign > 0) "Goes on $mon's \"Save: ${b.name}\" line. ${money((b.targetCents - saved).coerceAtLeast(0))} to go."
+                        else "Comes off $mon's \"Save: ${b.name}\" line. ${money(saved)} is saved.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { TextButton(enabled = ok, onClick = { act { Savings.putIn(ctx, b.name, month, sign * cents!!) }; moving = null }) {
+                Text(if (sign > 0) "Add" else "Take back") } },
+            dismissButton = { TextButton(onClick = { moving = null }) { Text("Cancel") } })
+    }
+
+    buying?.let { b ->
+        val saved = savedIn(b.name, saveLines)
+        val recent by produceState(emptyList<Txn>()) {
+            value = withContext(Dispatchers.IO) {
+                dao.txnsSince(LocalDate.now().minusDays(60).toString()).filter { t ->
+                    t.amountCents > 0 && t.source != "history" && t.status in setOf("needs_review", "auto_filed", "confirmed")
+                }.sortedByDescending { it.date }
+            }
+        }
+        var picked by remember { mutableStateOf<Txn?>(null) }
+        AlertDialog(onDismissRequest = { buying = null }, title = { Text("Which purchase was ${b.name}?") },
+            text = {
+                val p = picked
+                if (p == null) LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(recent, key = { it.id }) { t ->
+                        Row(Modifier.fillMaxWidth().clickable { picked = t }.padding(vertical = 10.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(t.merchant, maxLines = 1)
+                                Text("${LocalDate.parse(t.date).format(DateTimeFormatter.ofPattern("MMM d"))} · ${t.account ?: ""}",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(money(t.amountCents))
+                        }
+                    }
+                } else Text("Pay ${money(p.amountCents)} at ${p.merchant} from ${b.name} (${money(saved)} saved)? It won't count against " +
+                    "any category or this month's surplus. " + when {
+                        saved > p.amountCents -> "The ${money(saved - p.amountCents)} left over comes back as income."
+                        p.amountCents > saved -> "The ${money(p.amountCents - saved)} over what you saved shows as an \"Over savings: ${b.name}\" bill."
+                        else -> ""
+                    } + " ${b.name} is then done and leaves Saving for.")
+            },
+            confirmButton = { picked?.let { p -> TextButton(onClick = { act { Savings.bought(ctx, b.name, p.id) }; buying = null }) { Text("Pay from savings") } } },
+            dismissButton = { TextButton(onClick = { if (picked != null) picked = null else buying = null }) { Text(if (picked != null) "Back" else "Cancel") } })
+    }
+
+    editing?.let { b ->
+        var name by remember { mutableStateOf(b.name) }; var target by remember { mutableStateOf(centsField(b.targetCents)) }
+        var taken by remember { mutableStateOf(false) }
+        AlertDialog(onDismissRequest = { editing = null }, title = { Text("Edit ${b.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it; taken = false }, label = { Text("Name") }, singleLine = true,
+                        isError = taken, supportingText = if (taken) ({ Text("Another bucket has that name") }) else null)
+                    OutlinedTextField(target, { target = it }, label = { Text("How much it costs") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    if (name.trim() != b.name) Text("Its \"Save: ${b.name}\" lines become \"Save: ${name.trim()}\" in every month.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { TextButton(enabled = name.isNotBlank() && (parseCents(target) ?: 0) > 0, onClick = {
+                Brain.scope.launch {
+                    if (Savings.edit(ctx, b.name, name, parseCents(target)!!)) { editing = null; refresh++ } else taken = true
+                } }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
+    }
+
+    stopping?.let { b ->
+        val saved = savedIn(b.name, saveLines)
+        AlertDialog(onDismissRequest = { stopping = null }, title = { Text("Stop saving for ${b.name}?") },
+            text = { Text("The ${money(saved)} you set aside comes back as income this month (\"Left over from ${b.name}\"), and ${b.name} leaves Saving for. Your past Save lines stay as they are.") },
+            confirmButton = { TextButton(onClick = { act { Savings.bought(ctx, b.name, null) }; stopping = null }) { Text("Stop saving") } },
+            dismissButton = { TextButton(onClick = { stopping = null }) { Text("Keep it") } })
+    }
 }

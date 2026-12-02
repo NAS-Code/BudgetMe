@@ -165,7 +165,7 @@ fun InboxScreen(cats: List<Category>, onOpen: (Long) -> Unit, onSearch: () -> Un
                     value = if (!out) emptyList<Line>() to emptyList() else withContext(Dispatchers.IO) {
                         val lines = dao.lineList(t.budgetMonth)
                         val best = billSuggestions(t.merchant, t.amountCents, lines, Brain.learnedBill(ctx, t.rawDescriptor))
-                        best to lines.filter { it.section == "fixed" && !it.deleted && !isComputed(it) && !it.onCard &&
+                        best to lines.filter { it.section == "fixed" && !it.deleted && !isComputed(it) && !isSavingsLine(it) && !it.onCard &&
                             (it.actualCents ?: 0L) == 0L && it !in best }.sortedBy { it.sort }
                     }
                 }
@@ -527,6 +527,7 @@ fun MonthScreen(cats: List<Category>, onOpen: (Long) -> Unit) {
             }
         }
         BalanceCard(bal, unpaid.sumOf { it.cents }, isCurrent, { paying = true }, { checking = true }, bankCheck)
+        SavingForCard(ym, lines)
         if (isCurrent) UpcomingBills(ym, lines)
         LinesBlock("Income", "income", ym, lines, bal)
         LinesBlock("Monthly bills", "fixed", ym, lines)

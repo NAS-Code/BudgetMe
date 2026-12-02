@@ -22,6 +22,7 @@ enum class DiffKind {
     HOLD,         // a merchant's temporary charge the bank is holding; BudgetMe doesn't count it, and it clears by itself
     ON_ITS_WAY,   // counted by the app, not by the bank yet: a recorded card payment it hasn't taken, a purchase from the last 3 days
     NEXT_MONTH,   // in the bank this month, counted toward next month (an end-of-month paycheck): no fix needed
+    SAVED,        // set aside in a Saving-for bucket: still in the bank, not in BudgetMe's balance
     UNEXPLAINED,  // what's left
 }
 
@@ -40,12 +41,13 @@ data class Reconciliation(val bankNow: Long, val appNow: Long, val bankStart: Lo
     /** Net of the between-months group: 0 when the carry-over agrees with the bank once timing is counted. */
     val betweenMonths get() = diffs.filter { it.betweenMonths }.sumOf { it.cents }
     /** The items to look at: this month's differences (what's on its way is listed apart). */
-    val items get() = diffs.filter { !it.betweenMonths && it.kind !in setOf(DiffKind.ON_ITS_WAY, DiffKind.HOLD, DiffKind.NEXT_MONTH) }
+    val items get() = diffs.filter { !it.betweenMonths && it.kind !in setOf(DiffKind.ON_ITS_WAY, DiffKind.HOLD, DiffKind.NEXT_MONTH, DiffKind.SAVED) }
+    val saved get() = diffs.filter { it.kind == DiffKind.SAVED }
     val onItsWay get() = diffs.filter { it.kind == DiffKind.ON_ITS_WAY }
     val holds get() = diffs.filter { it.kind == DiffKind.HOLD }
     val nextMonth get() = diffs.filter { it.kind == DiffKind.NEXT_MONTH }
     /** The gap once what's on its way has arrived: 0 means nothing to fix. */
-    val off get() = gap - onItsWay.sumOf { it.cents } - holds.sumOf { it.cents } - nextMonth.sumOf { it.cents }
+    val off get() = gap - onItsWay.sumOf { it.cents } - holds.sumOf { it.cents } - nextMonth.sumOf { it.cents } - saved.sumOf { it.cents }
 }
 
 // "CHASE CREDIT CRD EPAY ...": a credit card payment leaving the bank account
@@ -61,7 +63,7 @@ private const val DAYS = 3L  // a purchase and its bank transaction can be this 
  */
 fun reconcile(month: YearMonth, bankNow: Long, feed: List<FeedTxn>, b: Balance, filed: List<Txn>, unfiled: List<Txn>,
               deposits: List<Txn>, lines: List<Line>, today: LocalDate, transfers: List<Txn> = emptyList(),
-              paymentsOnTheirWay: Long = 0, ahead: List<Txn> = emptyList()): Reconciliation {
+              paymentsOnTheirWay: Long = 0, ahead: List<Txn> = emptyList(), savings: SavingsState = SavingsState()): Reconciliation {
     val first = month.atDay(1)
     val diffs = mutableListOf<Diff>()
     val bankFeed = feed.filter { !it.account.contains("Credit") }
@@ -91,8 +93,17 @@ fun reconcile(month: YearMonth, bankNow: Long, feed: List<FeedTxn>, b: Balance, 
             diffs += Diff(DiffKind.OTHER_MONTH, "${t.merchant} (${f.date.format(SHORT)}) counts toward ${monthAbbr(month.toString())}", f.cents, f.date, f, t)
     }
 
+    // --- purchases paid from a Saving-for bucket: the Save lines counted them; the bank pays them now (or with the card) ---
+    for (t in savings.buys) {
+        if (isCard(t)) { if (cardPart(t) != 0L) diffs += Diff(DiffKind.ON_ITS_WAY, "${t.merchant} (from savings) is still on the card", cardPart(t), LocalDate.parse(t.date), txn = t); continue }
+        unused.firstOrNull { it.id == t.feedId }?.let(::take)
+            ?: unused.filter { it.cents == t.amountCents && within(it.date, t.date) }.minByOrNull { abs(ChronoUnit.DAYS.between(it.date, LocalDate.parse(t.date))) }?.let(::take)
+    }
+    if (savings.before != 0L) diffs += Diff(DiffKind.OTHER_MONTH, "Set aside for Saving for before ${monthAbbr(month.toString())}", -savings.before)
+    if (savings.setAside != 0L) diffs += Diff(DiffKind.SAVED, "Set aside: " + savings.names.joinToString(", ").ifEmpty { "Saving for" }, savings.setAside)
+
     // --- card payments against card charges marked paid this month ---
-    val cardPaid = filed.filter(::isCard).sumOf(::bankPart)
+    val cardPaid = filed.filter(::isCard).sumOf(::bankPart) + savings.buys.filter(::isCard).sumOf(::bankPart)
     val payments = unused.filter { it.cents > 0 && CARD_PAY.containsMatchIn(it.raw) && !it.date.isBefore(first) }
     payments.forEach(::take)
     val paidOut = payments.sumOf { it.cents }
@@ -106,7 +117,7 @@ fun reconcile(month: YearMonth, bankNow: Long, feed: List<FeedTxn>, b: Balance, 
 
     // --- Monthly bills and income (no dates: a bank transaction with the amount, this month first; one in the days before
     // the 1st is a bill or paycheck counted toward this month, like an end-of-month paycheck) ---
-    for (l in lines.filter { !it.deleted && !isComputed(it) && !isTransfersLine(it) && it.actualCents != null && it.actualCents != 0L }) {
+    for (l in lines.filter { !it.deleted && !isComputed(it) && !isTransfersLine(it) && !isSavingsLine(it) && it.actualCents != null && it.actualCents != 0L }) {
         if (l.section == "fixed" && l.onCard) continue
         val out = l.section == "fixed"
         val cents = if (out) l.actualCents!! else -l.actualCents!!
@@ -153,7 +164,7 @@ fun reconcile(month: YearMonth, bankNow: Long, feed: List<FeedTxn>, b: Balance, 
     }
 
     // --- bank transactions nothing in the app accounts for; a bill or income line still waiting is the likely home ---
-    val waiting = lines.filter { !it.deleted && !isComputed(it) && it.actualCents == null && !it.onCard }.toMutableList()
+    val waiting = lines.filter { !it.deleted && !isComputed(it) && !isSavingsLine(it) && it.actualCents == null && !it.onCard }.toMutableList()
     for (f in unused.filter { !it.date.isBefore(first) }.sortedBy { it.date }) {
         // money out: every bill that fits equally well (two $150 funds are both offered); money in: an income line
         val options = if (f.cents > 0) billSuggestions(f.merchant, f.cents, waiting)

@@ -128,6 +128,9 @@ interface Dao_ {
 
     @Query("SELECT DISTINCT budgetMonth FROM Txn WHERE sheetHash IS NOT NULL") suspend fun linkedMonths(): List<String>
     @Query("SELECT DISTINCT budgetMonth FROM Txn") suspend fun allMonths(): List<String>
+    @Query("SELECT * FROM Line WHERE section = 'fixed' AND name LIKE 'Save: %' AND deleted = 0") suspend fun saveLines(): List<Line>
+    /** Purchases paid from a Saving-for bucket (status saved_buy, tier "saved:<bucket>"). */
+    @Query("SELECT * FROM Txn WHERE status = 'saved_buy' AND substr(date, 1, 7) = :month") suspend fun savedBuysIn(month: String): List<Txn>
     @Query("SELECT * FROM Txn WHERE budgetMonth IN (:months)") suspend fun inMonths(months: List<String>): List<Txn>
     @Query("SELECT * FROM Txn WHERE id IN (:ids)") suspend fun byIds(ids: List<Long>): List<Txn>
     @Query("UPDATE Txn SET sheetHash = :hash WHERE id = :id") suspend fun setSheetHash(id: Long, hash: String?)

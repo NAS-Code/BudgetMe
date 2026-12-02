@@ -95,7 +95,7 @@ fun billSuggestions(name: String, cents: Long, lines: List<Line>, learned: Strin
         l.estimateCents?.let { e -> e != 0L && Math.abs(amount - e) * 10 <= e } == true -> 3
         else -> null
     }
-    return lines.filter { it.section == "fixed" && !it.deleted && !isComputed(it) && !it.onCard && (it.actualCents ?: 0L) == 0L }
+    return lines.filter { it.section == "fixed" && !it.deleted && !isComputed(it) && !isSavingsLine(it) && !it.onCard && (it.actualCents ?: 0L) == 0L }
         .mapNotNull { l -> reason(l)?.let { l to it } }.sortedBy { it.second }.map { it.first }.take(3)
 }
 
@@ -139,7 +139,7 @@ fun paycheckGoesToNextMonth(thisMonth: List<Line>) =
  * estimate first; anything else to a catch-all line ("Other"), then lines without an estimate, in sheet order.
  */
 fun depositGuess(lines: List<Line>, cents: Long, kind: String): List<Line> {
-    val income = lines.filter { it.section == "income" && !it.deleted && !isComputed(it) && !isTransfersLine(it) }
+    val income = lines.filter { it.section == "income" && !it.deleted && !isComputed(it) && !isTransfersLine(it) && !isSavingsLine(it) }
     fun empty(l: Line) = l.actualCents == null || l.actualCents == 0L
     fun estimated(l: Line) = (l.estimateCents ?: 0) != 0L
     return if (kind == "paycheck") income.sortedWith(compareBy({ if (empty(it) && estimated(it)) 0 else 1 },
