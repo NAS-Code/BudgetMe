@@ -39,11 +39,12 @@ import java.time.temporal.TemporalAdjusters
 // The daily loop: Today (one number first, what to do next), the Sort streak, and Insights' one-card weekly recap.
 
 /** Safe to spend today: what's left of the monthly budgets (not the weekend ones) spread over the days left, today included. */
-fun safeToday(cats: List<Category>, spentBy: Map<String, Long>, month: YearMonth, today: LocalDate): Long {
-    val left = cats.filter { !it.archived && (it.budgetCents ?: 0) > 0 && it.period != "weekend_month" }
-        .sumOf { (it.budgetCents!! - (spentBy[it.id] ?: 0L)).coerceAtLeast(0) }
-    return left / (month.lengthOfMonth() - today.dayOfMonth + 1)
-}
+fun safeToday(cats: List<Category>, spentBy: Map<String, Long>, month: YearMonth, today: LocalDate): Long =
+    monthlyLeft(cats, spentBy) / (month.lengthOfMonth() - today.dayOfMonth + 1)
+
+/** What's left of the monthly budgets (not weekend ones); a category over its budget counts as 0, not less. */
+fun monthlyLeft(cats: List<Category>, spentBy: Map<String, Long>) = cats.filter { !it.archived && (it.budgetCents ?: 0) > 0 && it.period != "weekend_month" }
+    .sumOf { (it.budgetCents!! - (spentBy[it.id] ?: 0L)).coerceAtLeast(0) }
 
 /** Days in a row with an empty Inbox at some point, ending today (or yesterday, while today is still open). */
 fun streakDays(days: Set<String>, today: LocalDate): Int {
@@ -141,10 +142,26 @@ fun TodayScreen(cats: List<Category>, onSort: () -> Unit, onPlan: () -> Unit, on
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Safe to spend today", style = MaterialTheme.typography.bodyMedium)
-                Text(money(safeToday(cats, spentBy, m, today)), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
-                for (c in budgeted.filter { it.period == "weekend_month" }) weeks[c.id]?.let { w ->
-                    Text("${leftText(w.budget - w.spent)} for your ${c.name} weekend (${dayRange(w.days)})", style = MaterialTheme.typography.bodyMedium)
+                // side by side, same size: the daily number (monthly budgets) and each weekend budget, each saying where it comes from
+                val daysLeft = m.lengthOfMonth() - today.dayOfMonth + 1
+                val monthlyLeft = monthlyLeft(cats, spentBy)
+                val weekendCats = budgeted.filter { it.period == "weekend_month" }
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Safe to spend today", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(money(safeToday(cats, spentBy, m, today)), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                        Text("${money(monthlyLeft)} left in your monthly budgets ÷ $daysLeft day${if (daysLeft == 1) "" else "s"}" +
+                            if (weekendCats.isNotEmpty()) " (not ${weekendCats.joinToString { it.name }})" else "",
+                            Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
+                    }
+                    for (c in weekendCats) weeks[c.id]?.let { w ->
+                        Column(Modifier.weight(1f)) {
+                            Text("${c.name} this weekend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(money(Math.abs(w.budget - w.spent)) + if (w.spent > w.budget) " over" else "",
+                                style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                            Text("Left of ${money(w.budget)} for ${dayRange(w.days)}", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
                 if (budgetTotal > 0) {
                     LinearProgressIndicator(progress = { (spentTotal.toFloat() / budgetTotal).coerceIn(0f, 1f) },
