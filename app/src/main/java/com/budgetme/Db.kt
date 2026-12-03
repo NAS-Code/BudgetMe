@@ -93,6 +93,8 @@ interface Dao_ {
 
     @Query("SELECT COUNT(*) FROM Txn WHERE status IN ('needs_review', 'deposit')")
     suspend fun inboxCount(): Int
+    /** What Sort has waiting: purchases, deposits and transfers to file (the tab's badge). */
+    @Query("SELECT COUNT(*) FROM Txn WHERE status IN ('needs_review', 'deposit', 'transfer')") fun inboxCountFlow(): Flow<Int>
 
     // Deposits from Wells Fargo alerts wait as status 'deposit' until filed into an income line ('deposit_filed').
     @Query("SELECT * FROM Txn WHERE status = 'deposit' ORDER BY date DESC, id DESC") fun deposits(): Flow<List<Txn>>

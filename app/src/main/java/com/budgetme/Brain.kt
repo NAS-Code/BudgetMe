@@ -609,6 +609,7 @@ object Brain {
     /** Light mode: one quiet notification, "N purchases to review", instead of one per purchase. */
     suspend fun refreshReview(ctx: Context) {
         val n = AppDb.get(ctx).dao().inboxCount()
+        if (n == 0) Streak.mark(ctx)
         if (!isLight(ctx) || n == 0) return nm(ctx).cancel(REVIEW_ID)
         nm(ctx).notify(REVIEW_ID, Notification.Builder(ctx, REVIEW).setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("$n purchase${if (n == 1) "" else "s"} to review").setContentText("Tap to categorize")
@@ -631,8 +632,10 @@ object Brain {
         .setContentIntent(open(ctx, t.id))
         .setAutoCancel(true)
 
-    private fun notifyAsk(ctx: Context, t: Txn, ch: List<Choice>) {
-        val b = base(ctx, t, "ask").setContentText(listOfNotNull(t.account, t.note).joinToString(" · ").ifEmpty { "Tap to choose a category" })
+    private suspend fun notifyAsk(ctx: Context, t: Txn, ch: List<Choice>) {
+        // what the likeliest category would have left: "Fun Wk 1: $118 → $76 left"
+        val impact = ch.firstOrNull()?.let { runCatching { budgetImpact(ctx, t, it) }.getOrNull() }
+        val b = base(ctx, t, "ask").setContentText(impact ?: listOfNotNull(t.account, t.note).joinToString(" · ").ifEmpty { "Tap to choose a category" })
         for (c in ch) b.addAction(Notification.Action.Builder(null, label(c), action(ctx, t.id, "file/" + Uri.encode(c.encode()))).build())
         nm(ctx).notify(t.id.toInt(), b.build())
     }

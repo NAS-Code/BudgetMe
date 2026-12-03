@@ -97,7 +97,7 @@ object Reminders {
                 val sent = "bill_sent_${YearMonth.from(b.due)}_" + b.line.name.trim().lowercase()
                 if (prefs.getBoolean(sent, false)) continue
                 notify(ctx, sent.hashCode(), "${b.line.name} ${dueLabel(b.due, today)}",
-                    "Estimate ${b.line.estimateCents?.let { money(it) } ?: "not set"}. Mark it paid in Month > Monthly bills.")
+                    "Estimate ${b.line.estimateCents?.let { money(it) } ?: "not set"}. Mark it paid in Plan > Bills.", tab = 2)
                 prefs.edit().putBoolean(sent, true).apply()
             }
         }
@@ -105,7 +105,7 @@ object Reminders {
 
     /** The recap for the weekend before `monday`, now (Settings > Reminders > Send a sample recap, and the Monday job). */
     suspend fun sendRecap(ctx: Context, monday: LocalDate = LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))) =
-        recap(ctx, monday)?.let { (title, text) -> notify(ctx, 0x5EC0, title, text) }
+        recap(ctx, monday)?.let { (title, text) -> notify(ctx, 0x5EC0, title, text, tab = 3) }  // opens Insights' Last week card
 
     /**
      * today = the Monday after the weekend. Weekend budgets: each week the weekend touched (both halves when a weekend
@@ -139,12 +139,13 @@ object Reminders {
         return title to parts.joinToString("\n")
     }
 
-    private fun notify(ctx: Context, id: Int, title: String, text: String) {
+    private fun notify(ctx: Context, id: Int, title: String, text: String, tab: Int) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("reminders", "Weekly recap and bill reminders", NotificationManager.IMPORTANCE_DEFAULT))
         nm.notify(id, Notification.Builder(ctx, "reminders").setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title).setContentText(text.lineSequence().first()).setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(PendingIntent.getActivity(ctx, id, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(PendingIntent.getActivity(ctx, id, Intent(ctx, MainActivity::class.java).putExtra("tab", tab)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setAutoCancel(true).build())
     }
 }

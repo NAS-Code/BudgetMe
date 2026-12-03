@@ -32,7 +32,7 @@ fun monthlyTotals(txns: List<Txn>, catIds: Set<String>, months: List<YearMonth>)
 }
 
 @Composable
-fun TrendsScreen(cats: List<Category>) {
+fun TrendsScreen(cats: List<Category>, header: @Composable () -> Unit = {}) {
     val ctx = LocalContext.current
     val all by remember { AppDb.get(ctx).dao().filedFlow() }.collectAsState(initial = emptyList())
     val active = cats.filter { !it.archived }
@@ -47,7 +47,9 @@ fun TrendsScreen(cats: List<Category>) {
     val past = totals.dropLast(1).filter { it > 0 }  // the current month is still running
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Trends", style = MaterialTheme.typography.headlineSmall)
+        Text("Insights", style = MaterialTheme.typography.headlineSmall)
+        header()
+        Text("Trends", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(pick == null, { pick = null }, label = { Text("All budgets") })
             for (c in active) FilterChip(pick == c.id, { pick = c.id }, label = { Text(c.name) })

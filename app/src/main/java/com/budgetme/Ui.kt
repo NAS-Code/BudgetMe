@@ -49,6 +49,7 @@ import java.time.format.DateTimeFormatter
 
 class MainActivity : ComponentActivity() {
     private val openTxn = mutableStateOf<Long?>(null)
+    private val openTab = mutableStateOf<Int?>(null)  // a notification can open a tab: 2 Plan (bills), 3 Insights (recap)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,8 +57,9 @@ class MainActivity : ComponentActivity() {
         Brain.setUpChannels(this)
         Widgets.watch(this)
         openTxn.value = intent.getLongExtra("txn", -1).takeIf { it > 0 }
+        openTab.value = intent.getIntExtra("tab", -1).takeIf { it >= 0 }
         setContent {
-            BudgetTheme { Surface(Modifier.fillMaxSize()) { App(openTxn) } }
+            BudgetTheme { Surface(Modifier.fillMaxSize()) { App(openTxn, openTab) } }
         }
     }
 
@@ -71,20 +73,25 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getLongExtra("txn", -1).takeIf { it > 0 }?.let { openTxn.value = it }
+        intent.getIntExtra("tab", -1).takeIf { it >= 0 }?.let { openTab.value = it }
     }
 }
 
+// Settings and Categories open from the gear on Today (and go back with Back).
 private val TABS: List<Pair<String, @Composable () -> Unit>> = listOf(
-    "Inbox" to { Icon(Icons.Default.Notifications, null) }, "Month" to { Icon(Icons.Default.DateRange, null) },
-    "Trends" to { Icon(painterResource(R.drawable.ic_trends), null) }, "Categories" to { Icon(Icons.AutoMirrored.Filled.List, null) },
-    "Settings" to { Icon(Icons.Default.Settings, null) })
+    "Today" to { Icon(Icons.Default.Home, null) }, "Sort" to { Icon(Icons.Default.Notifications, null) },
+    "Plan" to { Icon(Icons.Default.DateRange, null) }, "Insights" to { Icon(painterResource(R.drawable.ic_trends), null) })
 
 @Composable
-fun App(openTxn: MutableState<Long?>) {
+fun App(openTxn: MutableState<Long?>, openTab: MutableState<Int?> = mutableStateOf(null)) {
     val ctx = LocalContext.current
     val dao = remember { AppDb.get(ctx).dao() }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var searching by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf<String?>(null) }  // "settings" | "categories", over the tabs
+    openTab.value?.let { tab = it; page = null; openTab.value = null }
+    androidx.activity.compose.BackHandler(enabled = page != null) { page = if (page == "categories") "settings" else null }
+    val toSort by remember { dao.inboxCountFlow() }.collectAsState(initial = 0)
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Unit) {
         notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -97,18 +104,21 @@ fun App(openTxn: MutableState<Long?>) {
     Scaffold(bottomBar = {
         NavigationBar {
             TABS.forEachIndexed { i, (t, icon) ->
-                NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = icon, label = { Text(t, maxLines = 1) })
+                NavigationBarItem(selected = tab == i && page == null, onClick = { tab = i; page = null; searching = false },
+                    icon = { if (i == 1 && toSort > 0) BadgedBox(badge = { Badge { Text("$toSort") } }) { icon() } else icon() },
+                    label = { Text(t, maxLines = 1) })
             }
         }
     }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
-            when (tab) {
-                0 -> if (searching) SearchScreen(cats, onOpen = { openTxn.value = it }) { searching = false }
+            when {
+                page == "settings" -> SettingsScreen(onCategories = { page = "categories" })
+                page == "categories" -> CategoriesScreen(cats)
+                tab == 0 -> TodayScreen(cats, onSort = { tab = 1 }, onPlan = { tab = 2 }, onSettings = { page = "settings" })
+                tab == 1 -> if (searching) SearchScreen(cats, onOpen = { openTxn.value = it }) { searching = false }
                     else InboxScreen(cats, onOpen = { openTxn.value = it }, onSearch = { searching = true })
-                1 -> MonthScreen(cats, onOpen = { openTxn.value = it })
-                2 -> TrendsScreen(cats)
-                3 -> CategoriesScreen(cats)
-                4 -> SettingsScreen()
+                tab == 2 -> MonthScreen(cats, onOpen = { openTxn.value = it })
+                else -> TrendsScreen(cats) { LastWeekCard() }
             }
         }
     }
@@ -133,13 +143,23 @@ fun InboxScreen(cats: List<Category>, onOpen: (Long) -> Unit, onSearch: () -> Un
     val names = cats.associate { it.id to it.name }
     var listening by remember { mutableStateOf(true) }
     LifecycleResumeEffectCompat { listening = ctx.packageName in NotificationManagerCompat.getEnabledListenerPackages(ctx) }
+    // this visit's run: how many were waiting, when it started; the payoff when they're all sorted
+    var started by remember { mutableIntStateOf(0) }
+    var startedAt by remember { mutableLongStateOf(0L) }
+    var tookSeconds by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(inbox.size) {
+        if (inbox.size > started) { if (started == 0) startedAt = System.currentTimeMillis(); started = inbox.size }
+        if (inbox.isEmpty() && started > 0 && tookSeconds == 0L) { tookSeconds = (System.currentTimeMillis() - startedAt) / 1000; Streak.mark(ctx) }
+    }
+    val streak = remember(inbox.size) { Streak.current(ctx) }
 
     Scaffold(contentWindowInsets = WindowInsets(0), floatingActionButton = {
         FloatingActionButton(onClick = { adding = true }) { Icon(Icons.Default.Add, "Add purchase") } }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Inbox", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    Text("Sort", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    StreakChip(streak)
                     IconButton(onClick = onSearch) { Icon(Icons.Default.Search, "Search purchases") }
                 }
             }
@@ -227,18 +247,31 @@ fun InboxScreen(cats: List<Category>, onOpen: (Long) -> Unit, onSearch: () -> Un
                     }
                 }
             }
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Needs review (${inbox.size})", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    if (inbox.isNotEmpty()) TextButton(onClick = { clearing = true }) { Text("Clear all") }
+            if (inbox.isNotEmpty()) item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${inbox.size} purchase${if (inbox.size == 1) "" else "s"} to sort", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = { clearing = true }) { Text("Clear all") }
+                    }
+                    if (started > 1) LinearProgressIndicator(progress = { (started - inbox.size).toFloat() / started }, Modifier.fillMaxWidth().height(6.dp),
+                        drawStopIndicator = {})
+                    Text("Tap where it goes. Swipe right for the first one, left to clear.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (inbox.isEmpty()) item { Text("All caught up.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (inbox.isNotEmpty()) item {
-                Text("Swipe right to file as the first suggestion, left to clear.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (inbox.isEmpty()) item {
+                Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.CheckCircle, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text("All sorted", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        if (started > 0) Text("$started purchase${if (started == 1) "" else "s"} in $tookSeconds seconds",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        StreakChip(streak, best = started > 0 && streak > 1 && streak >= Streak.best(ctx))
+                    }
+                }
             }
-            items(inbox, key = { "i${it.id}" }) { t ->
+            // one at a time: the next shows when this one is filed
+            items(inbox.take(1), key = { "i${it.id}" }) { t ->
                 val first = Choice.list(t.choices).firstOrNull()
                 val filed = remember(t.id) { java.util.concurrent.atomic.AtomicBoolean(false) }  // a swipe can report twice; file (and learn) once
                 val swipe = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
@@ -264,11 +297,11 @@ fun InboxScreen(cats: List<Category>, onOpen: (Long) -> Unit, onSearch: () -> Un
                     Column(Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(t.merchant, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(amountText(t.amountCents), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                                Text(t.merchant, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(listOfNotNull(LocalDate.parse(t.date).format(DateTimeFormatter.ofPattern("EEE MMM d")), t.account, t.note)
-                                    .joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    .joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(amountText(t.amountCents), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                         }
                         val twin by produceState<Txn?>(null, t.id, inbox.size) { value = Brain.sheetTwin(ctx, t) }
                         twin?.let { tw ->
@@ -513,24 +546,22 @@ fun MonthScreen(cats: List<Category>, onOpen: (Long) -> Unit) {
         }
         if (!isCurrent) TextButton(onClick = { ym = YearMonth.now().toString() }, Modifier.align(Alignment.CenterHorizontally)) { Text("Back to this month") }
         if (picking) MonthPicker(m, onDone = { picking = false }) { ym = it.toString(); picking = false }
-        SpendHero(budgetTotal, spentTotal, m, if (isCurrent) today else null)
-        val rings = shown.filter { (it.budgetCents ?: 0) > 0 }
-        if (rings.isNotEmpty()) Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-            Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (row in rings.chunked(3)) Row {
-                    for (c in row) {
-                        val week = weeksOf[c.id]?.let { if (isCurrent) currentWeek(it, today) else null }
-                        BudgetRing(c.name, byCat[c.id]!!.sumOf { it.amountCents }, c.budgetCents!!, week, Modifier.weight(1f)) { toggle(c.id) }
-                    }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
+        // ponytail: the rings moved to Today; Plan shows the pace line and the bars below
+        val budgetedIds = shown.filter { (it.budgetCents ?: 0) > 0 }.map { it.id }.toSet()
+        PaceCard(budgetTotal, txns.filter { it.categoryId in budgetedIds }, m, if (isCurrent) today else null)
         BalanceCard(bal, unpaid.sumOf { it.cents }, isCurrent, { paying = true }, { checking = true }, bankCheck)
         SavingForCard(ym, lines)
         if (isCurrent) UpcomingBills(ym, lines)
-        LinesBlock("Income", "income", ym, lines, bal)
-        LinesBlock("Monthly bills", "fixed", ym, lines)
+        val income = lines.filter { it.section == "income" && !it.deleted && !isComputed(it) }
+        Fold("income", "Income: ${money(income.sumOf { it.actualCents ?: 0L })} in", "${income.count { (it.actualCents ?: 0L) != 0L }} of ${income.size} lines") {
+            LinesBlock("Income", "income", ym, lines, bal)
+        }
+        val bills = lines.filter { it.section == "fixed" && !it.deleted && !isComputed(it) }
+        val next = dueBills(lines, m) { Reminders.dueDay(ctx, it) }.filter { !it.due.isBefore(today) }.minByOrNull { it.due }
+        Fold("bills", "Bills: ${bills.count { it.actualCents != null }} of ${bills.size} paid",
+            next?.let { "Next: ${it.line.name}, ${dueLabel(it.due, today)}" } ?: "${money(bills.sumOf { it.actualCents ?: 0L })} paid") {
+            LinesBlock("Monthly bills", "fixed", ym, lines)
+        }
         Text("Spending", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
         Text("Tap a row to see its charges.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         for (c in shown) {
@@ -552,33 +583,6 @@ fun MonthScreen(cats: List<Category>, onOpen: (Long) -> Unit) {
     }
     if (paying) CardPaymentDialog(unpaid) { paying = false }
     if (checking) bal?.let { BankCheckDialog(it, ym, lines, unfiled, unpaid.sumOf { u -> u.cents }) { checking = false } }
-}
-
-/** Top of the Month tab: what's left of the month's budgets, and (this month) whether spending is ahead of an even pace. */
-@Composable
-fun SpendHero(budget: Long, spent: Long, month: YearMonth, today: LocalDate?) {
-    val left = budget - spent
-    Card(Modifier.fillMaxWidth().padding(vertical = 8.dp), colors = CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
-        Column(Modifier.padding(20.dp)) {
-            Text(if (left >= 0) "Left to spend" else "Over budget", style = MaterialTheme.typography.labelLarge)
-            Text(money(Math.abs(left)), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
-            val daysLeft = today?.let { month.lengthOfMonth() - it.dayOfMonth + 1 }
-            Text("of ${money(budget)} budgeted" + (daysLeft?.let { " · $it day${if (it == 1) "" else "s"} left" } ?: ""),
-                style = MaterialTheme.typography.bodyMedium)
-            if (budget > 0) LinearProgressIndicator(progress = { (spent.toFloat() / budget).coerceIn(0f, 1f) },
-                Modifier.fillMaxWidth().padding(vertical = 12.dp).height(8.dp), color = budgetColor(spent, budget),
-                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f), drawStopIndicator = {})
-            if (today != null && budget > 0) {
-                // ponytail: an even daily pace; Fun spending comes in weekend lumps, so mid-week this runs ahead of reality
-                val pace = budget * today.dayOfMonth / month.lengthOfMonth()
-                val diff = pace - spent
-                Text(if (diff >= 0) "${money(diff)} under an even pace" else "${money(-diff)} ahead of an even pace",
-                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
-                    color = if (diff >= 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.error)
-            }
-        }
-    }
 }
 
 /** A category's budget as a ring. week: the current Fun week, shown instead of the month's leftover. */
@@ -738,7 +742,7 @@ fun CategoryDialog(c: Category, all: List<Category>, onDone: () -> Unit) {
 // ---------- Settings ----------
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(onCategories: () -> Unit = {}) {
     val ctx = LocalContext.current
     val dao = remember { AppDb.get(ctx).dao() }
     val prefs = remember { Brain.prefs(ctx) }
@@ -781,6 +785,16 @@ fun SettingsScreen() {
     val parsed = alerts.count { it.txnId != null }
     val sheetOn = connected && Sheets.idFrom(sheetLink) != null
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth().padding(vertical = 8.dp).clickable(onClick = onCategories)) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Categories and budgets", fontWeight = FontWeight.SemiBold)
+                    Text("Add, edit or archive categories", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+            }
+        }
         SettingsSection("Bank alerts", if (listening) "On · ${banks.size} apps" else "Notification access is off") {
             Text(if (listening) "Notification access is on. Alerts from the apps below are read as they arrive."
                  else "Notification access is off, so bank alerts can't be read.")

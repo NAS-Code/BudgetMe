@@ -616,9 +616,23 @@ fun SavingForCard(month: String, lines: List<Line>) {
                 Text("Saving for", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 TextButton(onClick = { adding = true }) { Text("+ New") }
             }
+            Text("${money(buckets.sumOf { savedIn(it.name, saveLines) })} set aside · still in Wells Fargo",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                for (b in buckets.take(4)) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val f = if (b.targetCents > 0) savedIn(b.name, saveLines).toFloat() / b.targetCents else 0f
+                    Jar(f, MaterialTheme.colorScheme.primary, 72.dp, 100.dp, if (f >= 1f) "Ready" else "${(f * 100).toInt()}%")
+                    Text(b.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
+            }
             for (b in buckets) {
                 val saved = savedIn(b.name, saveLines)
+                // the last amount put in, offered again as one tap
+                val last = saveLines.filter { isSaveLine(it) && bucketOf(it).equals(b.name, true) && (it.actualCents ?: 0) > 0 }
+                    .maxByOrNull { it.month }?.actualCents
                 Column {
+                    if (saved >= b.targetCents) Text("Fully saved. Bought it? Pay it from here.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                     Row(Modifier.clickable { editing = b }) {
                         Text(b.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Text("${money(saved)} of ${money(b.targetCents)}")
                         Icon(Icons.Filled.Edit, "Rename or change the target", Modifier.padding(start = 6.dp).size(18.dp))
@@ -626,7 +640,9 @@ fun SavingForCard(month: String, lines: List<Line>) {
                     LinearProgressIndicator(progress = { if (b.targetCents > 0) (saved.toFloat() / b.targetCents).coerceIn(0f, 1f) else 0f },
                         Modifier.fillMaxWidth().padding(vertical = 4.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = { moving = b to 1 }) { Text("Add ($mon)") }
+                        if (last != null && saved < b.targetCents) FilledTonalButton(onClick = { act { Savings.putIn(ctx, b.name, month, last) } }) {
+                            Text("Add ${money(last)} ($mon)") }
+                        OutlinedButton(onClick = { moving = b to 1 }) { Text(if (last != null) "Other amount" else "Add ($mon)") }
                         if (saved > 0) OutlinedButton(onClick = { moving = b to -1 }) { Text("Take back") }
                         if (saved > 0) Button(onClick = { buying = b }) { Text("Bought it") }
                         TextButton(onClick = { if (saved == 0L) act { Savings.remove(ctx, b.name) } else stopping = b }) {
