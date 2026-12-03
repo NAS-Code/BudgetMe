@@ -81,6 +81,8 @@ object Reminders {
 
     suspend fun run(ctx: Context, today: LocalDate = LocalDate.now()) {
         val prefs = Brain.prefs(ctx)
+        // a day with nothing to sort counts for the streak even if the app is never opened
+        if (AppDb.get(ctx).dao().inboxCount() == 0) Streak.mark(ctx, today)
         // once a week: Monday, or Tuesday if the phone missed Monday; always about the weekend just past
         val monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         if (recapOn(ctx) && today.dayOfWeek <= DayOfWeek.TUESDAY && prefs.getString("recap_week", null) != monday.toString()) {
