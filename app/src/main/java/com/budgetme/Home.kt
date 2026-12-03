@@ -178,9 +178,13 @@ fun TodayScreen(cats: List<Category>, onSort: () -> Unit, onPlan: () -> Unit, on
 
         if (budgeted.isNotEmpty()) Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (row in budgeted.chunked(3)) Row {
-                    for (c in row) BudgetRing(c.name, spentBy[c.id] ?: 0L, c.budgetCents!!, weeks[c.id], Modifier.weight(1f), onPlan)
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                // each ring a third of the width; a short last row is centered
+                BoxWithConstraints { val third = maxWidth / 3
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        for (row in budgeted.chunked(3)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            for (c in row) BudgetRing(c.name, spentBy[c.id] ?: 0L, c.budgetCents!!, weeks[c.id], Modifier.width(third), onPlan)
+                        }
+                    }
                 }
             }
         }
