@@ -167,7 +167,9 @@ fun TodayScreen(cats: List<Category>, onSort: () -> Unit, onPlan: () -> Unit, on
                 val weekendCats = budgeted.filter { it.period == "weekend_month" }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text("Safe to spend today", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        // two lines, "today" centered under "Safe to spend"; both titles take two lines so the numbers line up
+                        Text("Safe to spend\ntoday", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center, minLines = 2)
                         Text(money(safeToday(cats, spentBy, m, today)), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                         Text("${money(monthlyLeft)} left in your monthly budgets ÷ $daysLeft day${if (daysLeft == 1) "" else "s"}" +
                             if (weekendCats.isNotEmpty()) " (not ${weekendCats.joinToString { it.name }})" else "",
@@ -175,7 +177,7 @@ fun TodayScreen(cats: List<Category>, onSort: () -> Unit, onPlan: () -> Unit, on
                     }
                     for (c in weekendCats) weeks[c.id]?.let { w ->
                         Column(Modifier.weight(1f)) {
-                            Text("${c.name} this weekend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("${c.name} this week", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, minLines = 2)
                             Text(money(Math.abs(w.budget - w.spent)) + if (w.spent > w.budget) " over" else "",
                                 style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                             Text("Left of ${money(w.budget)} for ${dayRange(w.days)}", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
