@@ -96,7 +96,7 @@ val TrayIcon = lineIcon("tray", "M7 5h10a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0
 @Composable
 fun StreakChip(days: Int, best: Boolean = false) {
     if (days <= 0) return
-    val amber = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFFF0BE5A) else Color(0xFF8A5A00)
+    val amber = if (isDark()) Color(0xFFF0BE5A) else Color(0xFF8A5A00)
     Surface(shape = RoundedCornerShape(50), color = amber.copy(alpha = 0.16f), contentColor = amber) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -140,7 +140,7 @@ fun TodayScreen(cats: List<Category>, onSort: () -> Unit, onPlan: () -> Unit, on
     val budgetTotal = budgeted.sumOf { it.budgetCents!! }; val spentTotal = budgeted.sumOf { spentBy[it.id] ?: 0L }
     val pace = budgetTotal * today.dayOfMonth / m.lengthOfMonth()
     // a color per category, as in the mockup (amber and red still take over near and over budget)
-    val ringColors = (if (androidx.compose.foundation.isSystemInDarkTheme())
+    val ringColors = (if (isDark())
         listOf(0xFF5FD39A, 0xFF8EC9E6, 0xFFB9A6E8, 0xFF7FD8D0, 0xFFF2A7C4) else listOf(0xFF2E7D5B, 0xFF2F6F8F, 0xFF6B5BB5, 0xFF2B8A82, 0xFFB0457A))
         .map { Color(it) }
 

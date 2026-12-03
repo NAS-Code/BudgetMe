@@ -47,14 +47,34 @@ private val Type = Typography().run {
         bodyLarge.tnum(Inter), bodyMedium.tnum(Inter), bodySmall.tnum(Inter), labelLarge.tnum(Inter), labelMedium.tnum(Inter), labelSmall.tnum(Inter))
 }
 
+/** Settings > Appearance: "system" (follow the phone), "light" or "dark". */
+object Appearance {
+    val mode = androidx.compose.runtime.mutableStateOf("system")
+    fun load(ctx: android.content.Context) { mode.value = Brain.prefs(ctx).getString("theme", "system") ?: "system" }
+    fun set(ctx: android.content.Context, m: String) { mode.value = m; Brain.prefs(ctx).edit().putString("theme", m).apply() }
+}
+
+/** Dark as the user chose it (use this, not isSystemInDarkTheme). */
 @Composable
-fun BudgetTheme(content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, typography = Type, content = content)
+fun isDark() = when (Appearance.mode.value) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+
+@Composable
+fun BudgetTheme(content: @Composable () -> Unit) {
+    val dark = isDark()
+    // the status and navigation bar icons follow too, so they stay readable in the chosen mode
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        (view.context as? android.app.Activity)?.window?.let { w ->
+            androidx.core.view.WindowCompat.getInsetsController(w, view).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
+        }
+    }
+    MaterialTheme(colorScheme = if (dark) Dark else Light, typography = Type, content = content)
+}
 
 /** Budget bar color: green on track, amber from 90% of the budget, red when over. */
 @Composable
 fun budgetColor(spent: Long, budget: Long): Color = when {
     spent > budget -> MaterialTheme.colorScheme.error
-    spent * 10 >= budget * 9 -> if (isSystemInDarkTheme()) Color(0xFFF0BE5A) else Color(0xFFA86A00)
+    spent * 10 >= budget * 9 -> if (isDark()) Color(0xFFF0BE5A) else Color(0xFFA86A00)
     else -> MaterialTheme.colorScheme.primary
 }

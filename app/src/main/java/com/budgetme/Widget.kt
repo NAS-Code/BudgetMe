@@ -104,6 +104,7 @@ class WidgetConfigActivity : ComponentActivity() {
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return finish()
         setResult(RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         val prefs = Brain.prefs(this)
+        Appearance.load(this)
         setContent {
             BudgetTheme {
                 Surface(Modifier.fillMaxSize()) {

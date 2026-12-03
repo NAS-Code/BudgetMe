@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         funWeekMode = Brain.loadFunWeekMode(this)
+        Appearance.load(this)
         Brain.setUpChannels(this)
         Widgets.watch(this)
         openTxn.value = intent.getLongExtra("txn", -1).takeIf { it > 0 }
@@ -795,6 +796,18 @@ fun SettingsScreen(onCategories: () -> Unit = {}) {
                     Text("Add, edit or archive categories", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+            }
+        }
+        SettingsSection("Appearance", when (Appearance.mode.value) { "light" -> "Light"; "dark" -> "Dark"; else -> "System default" }) {
+            for ((m, label) in listOf("system" to "System default", "light" to "Light", "dark" to "Dark")) Row(
+                Modifier.fillMaxWidth().selectable(Appearance.mode.value == m) { Appearance.set(ctx, m) }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(Appearance.mode.value == m, null)
+                Column(Modifier.padding(start = 8.dp)) {
+                    Text(label)
+                    if (m == "system") Text("Matches your phone's light or dark setting", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         SettingsSection("Bank alerts", if (listening) "On · ${banks.size} apps" else "Notification access is off") {
