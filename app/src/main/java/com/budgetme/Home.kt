@@ -40,7 +40,7 @@ import java.time.temporal.TemporalAdjusters
 
 // The daily loop: Today (one number first, what to do next), the Sort streak, and Insights' one-card weekly recap.
 
-/** Safe to spend today: what's left of the monthly budgets (not the weekend ones) spread over the days left, today included. */
+/** The Daily Budget: what's left of the monthly budgets (not the weekend ones) spread over the days left, today included. */
 fun safeToday(cats: List<Category>, spentBy: Map<String, Long>, month: YearMonth, today: LocalDate): Long =
     monthlyLeft(cats, spentBy) / (month.lengthOfMonth() - today.dayOfMonth + 1)
 
@@ -167,9 +167,9 @@ fun TodayScreen(cats: List<Category>, onSort: () -> Unit, onPlan: () -> Unit, on
                 val weekendCats = budgeted.filter { it.period == "weekend_month" }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Column(Modifier.weight(1f)) {
-                        // two lines, "today" centered under "Safe to spend"; both titles take two lines so the numbers line up
-                        Text("Safe to spend\ntoday", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center, minLines = 2)
+                        // both titles one line (shortened if need be), so the numbers and their explanations line up
+                        Text("Daily Budget", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(money(safeToday(cats, spentBy, m, today)), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                         Text("${money(monthlyLeft)} left in your monthly budgets ÷ $daysLeft day${if (daysLeft == 1) "" else "s"}" +
                             if (weekendCats.isNotEmpty()) " (not ${weekendCats.joinToString { it.name }})" else "",
@@ -177,7 +177,8 @@ fun TodayScreen(cats: List<Category>, onSort: () -> Unit, onPlan: () -> Unit, on
                     }
                     for (c in weekendCats) weeks[c.id]?.let { w ->
                         Column(Modifier.weight(1f)) {
-                            Text("${c.name} this week", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, minLines = 2)
+                            Text("${c.name} this week", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(money(Math.abs(w.budget - w.spent)) + if (w.spent > w.budget) " over" else "",
                                 style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                             Text("Left of ${money(w.budget)} for ${dayRange(w.days)}", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
