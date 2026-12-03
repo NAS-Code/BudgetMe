@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -207,6 +208,22 @@ fun TodayScreen(cats: List<Category>, onSort: () -> Unit, onPlan: () -> Unit, on
     }
 }
 
+/**
+ * Where a marker's date label goes: just under the pace ring (ringY), or just above it when the spending line runs
+ * through that spot; when both are crowded, whichever is farther from the line. Kept inside minY..maxY.
+ */
+fun labelY(ringY: Float, labelH: Float, gap: Float, greenYs: List<Float>, minY: Float, maxY: Float): Float {
+    val below = ringY + gap; val above = ringY - gap - labelH
+    fun clearance(top: Float) = greenYs.minOfOrNull { y -> maxOf(top - y, y - (top + labelH), 0f) } ?: Float.MAX_VALUE
+    val pick = when {
+        clearance(below) >= gap / 2 -> below
+        clearance(above) >= gap / 2 -> above
+        clearance(below) >= clearance(above) -> below
+        else -> above
+    }
+    return pick.coerceIn(minY, maxY - labelH)
+}
+
 /** Plan's top card: spending so far against an even pace, as a line. */
 @Composable
 fun PaceCard(budget: Long, spent: List<Txn>, month: YearMonth, today: LocalDate?) {
@@ -215,6 +232,7 @@ fun PaceCard(budget: Long, spent: List<Txn>, month: YearMonth, today: LocalDate?
     val upTo = today?.dayOfMonth ?: days
     val pace = budget * upTo / days
     val green = MaterialTheme.colorScheme.primary; val grid = MaterialTheme.colorScheme.outlineVariant
+    val paceMark = MaterialTheme.colorScheme.onSurfaceVariant
     Card(Modifier.fillMaxWidth().padding(vertical = 8.dp), shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row {
@@ -223,14 +241,35 @@ fun PaceCard(budget: Long, spent: List<Txn>, month: YearMonth, today: LocalDate?
                     fontWeight = FontWeight.SemiBold, color = if (today == null || total <= pace) green else MaterialTheme.colorScheme.error)
             }
             if (budget > 0) {
-                val byDay = spent.groupBy { LocalDate.parse(it.date).dayOfMonth }.mapValues { (_, l) -> l.sumOf { it.amountCents } }
+                // counted toward this month but dated last month (a weekend that started on the 30th): it counts from day 1
+                val byDay = spent.groupBy { t -> LocalDate.parse(t.date).let { if (YearMonth.from(it) < month) 1 else minOf(it.dayOfMonth, upTo) } }
+                    .mapValues { (_, l) -> l.sumOf { it.amountCents } }
                 val cum = (1..upTo).runningFold(0L) { acc, d -> acc + (byDay[d] ?: 0L) }.drop(1)
                 val top = maxOf(budget, total).toFloat()
-                Canvas(Modifier.fillMaxWidth().height(110.dp)) {
-                    fun pt(day: Int, cents: Long) = Offset(size.width * day / days, size.height * (1 - cents / top))
+                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                val labelStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val mon = month.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.US)
+                Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+                    val h = size.height - 4.dp.toPx()
+                    fun pt(day: Int, cents: Long) = Offset(size.width * day / days, h * (1 - cents / top))
+                    // markers on the 10th and 20th: a ring on the pace line with its date, a dot where spending stood that day
+                    for (d in listOf(10, 20)) {
+                        val label = measurer.measure("$mon $d", labelStyle)
+                        val x0 = pt(d, 0).x - label.size.width / 2f
+                        // the spending line's height under the label (days the label spans), so the label can move off it
+                        val span = (x0 / size.width * days).toInt()..((x0 + label.size.width) / size.width * days).toInt() + 1
+                        val greenYs = span.filter { it in 1..cum.size }.map { pt(it, cum[it - 1]).y }
+                        drawText(label, topLeft = Offset(x0, labelY(pt(d, budget * d / days).y, label.size.height.toFloat(), 12.dp.toPx(),
+                            greenYs, 0f, size.height)))
+                    }
                     drawLine(grid, pt(0, 0), pt(days, budget), strokeWidth = 4f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 14f)))
-                    val path = Path().apply { moveTo(0f, size.height); cum.forEachIndexed { i, c -> pt(i + 1, c).let { lineTo(it.x, it.y) } } }
+                    val path = Path().apply { moveTo(0f, h); cum.forEachIndexed { i, c -> pt(i + 1, c).let { lineTo(it.x, it.y) } } }
                     drawPath(path, green, style = Stroke(width = 8f))
+                    // where an even pace puts you on those days: a ring on the dashed line, to compare with the dot
+                    for (d in listOf(10, 20)) drawCircle(paceMark, 10f, pt(d, budget * d / days), style = Stroke(width = 5f))
+                    for (d in listOf(10, 20)) if (cum.size >= d && cum.size != d) {
+                        drawCircle(green, 9f, pt(d, cum[d - 1])); drawCircle(Color.Black.copy(alpha = 0.35f), 4f, pt(d, cum[d - 1]))
+                    }
                     if (cum.isNotEmpty()) drawCircle(green, 10f, pt(cum.size, cum.last()))
                 }
                 Row {
