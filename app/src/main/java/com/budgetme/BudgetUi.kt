@@ -1,6 +1,7 @@
 package com.budgetme
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.foundation.verticalScroll
@@ -609,7 +610,17 @@ fun SavingForCard(month: String, lines: List<Line>) {
     fun act(work: suspend () -> Unit) { Brain.scope.launch { work(); refresh++ } }
     val mon = monthAbbr(month)
     if (buckets.isEmpty()) {
-        TextButton(onClick = { adding = true }) { Text("+ Save up for something") }
+        // a bubble like Plan's other rows
+        Card(Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable { adding = true }, shape = RoundedCornerShape(20.dp)) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Save up for something", fontWeight = FontWeight.SemiBold)
+                    Text("Set money aside for a purchase without moving it to another account", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("+", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            }
+        }
     } else Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
