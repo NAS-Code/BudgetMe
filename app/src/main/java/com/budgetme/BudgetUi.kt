@@ -48,17 +48,23 @@ fun BalanceCard(b: Balance?, unpaidCard: Long, isCurrent: Boolean, onPay: () -> 
     // old) is the headline and BudgetMe's count is only shown when it differs. With the sheet, its N14 is the headline.
     val ctx = LocalContext.current
     val bankFirst = bank?.live == true && !Sheets.isOn(ctx) && System.currentTimeMillis() - bank.at < 6 * 3_600_000L
-    Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 8.dp), shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.padding(16.dp)) {
-            // the bank already holds money counted toward next month (an early paycheck): show both, side by side
-            // ...or money is set aside in Saving for (still in the bank, not in BudgetMe's balance)
-            if (b != null && bank != null && ((bank.live && bank.nextMonth != 0L) || bank.saved != 0L)) Row(Modifier.fillMaxWidth()) {
+            // BudgetMe's balance and the bank's, as two tiles (the mockup): they differ while the bank holds money counted
+            // toward next month (an early paycheck) or set aside in Saving for
+            if (b != null && bank != null && !bankFirst) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val monthName = bank.asOf.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.US)
-                for ((label, cents) in listOf((if (bank.saved != 0L) "After savings" else "$monthName Balance") to b.total,
-                    "Wells Fargo Balance" to bank.bankCents)) Column(Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(money(cents), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                }
+                val differs = (bank.live && bank.nextMonth != 0L) || bank.saved != 0L
+                for ((label, cents, sub) in listOf(Triple(if (bank.saved != 0L) "After savings" else if (differs) "$monthName balance" else "BudgetMe", b.total, null),
+                    Triple("Wells Fargo", bank.bankCents, if (bank.off == 0L) "Matches" else "Off by ${money(Math.abs(bank.off))}")))
+                    Surface(Modifier.weight(1f), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(money(cents), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            sub?.let { Text(it, style = MaterialTheme.typography.labelMedium,
+                                color = if (bank.off == 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
+                        }
+                    }
             } else {
                 Text("Wells Fargo balance", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text((if (bankFirst) money(bank!!.bankCents) else b?.let { money(it.total) }) ?: "—",
@@ -128,16 +134,19 @@ fun UpcomingBills(month: String, lines: List<Line>) {
     val bills = dueBills(lines, YearMonth.parse(month)) { Reminders.dueDay(ctx, it) }
     val noDay = lines.count { it.section == "fixed" && !isComputed(it) && it.actualCents == null } - bills.size
     if (bills.isEmpty() && noDay == 0) return
-    Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 8.dp), shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.padding(16.dp)) {
-            Text("Upcoming bills", style = MaterialTheme.typography.titleMedium)
+            Text("Upcoming bills", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             for (b in bills) Row(Modifier.fillMaxWidth().clickable { editing = b.line }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(b.due.format(DateTimeFormatter.ofPattern("MMM")).uppercase(), style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("${b.due.dayOfMonth}", style = MaterialTheme.typography.titleMedium)
+                // the due date in a rounded square, like the mockup's row marks
+                Surface(Modifier.size(44.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Text(b.due.format(DateTimeFormatter.ofPattern("MMM")).uppercase(), style = MaterialTheme.typography.labelSmall)
+                        Text("${b.due.dayOfMonth}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
                 }
-                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(b.line.name)
                     val days = java.time.temporal.ChronoUnit.DAYS.between(today, b.due)
                     Text(dueLabel(b.due, today), style = MaterialTheme.typography.bodySmall, color = when {

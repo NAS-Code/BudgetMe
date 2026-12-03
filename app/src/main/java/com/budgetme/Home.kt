@@ -11,6 +11,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -139,10 +141,7 @@ fun TodayScreen(cats: List<Category>, onSort: () -> Unit, onPlan: () -> Unit, on
     }
     val budgetTotal = budgeted.sumOf { it.budgetCents!! }; val spentTotal = budgeted.sumOf { spentBy[it.id] ?: 0L }
     val pace = budgetTotal * today.dayOfMonth / m.lengthOfMonth()
-    // a color per category, as in the mockup (amber and red still take over near and over budget)
-    val ringColors = (if (isDark())
-        listOf(0xFF5FD39A, 0xFF8EC9E6, 0xFFB9A6E8, 0xFF7FD8D0, 0xFFF2A7C4) else listOf(0xFF2E7D5B, 0xFF2F6F8F, 0xFF6B5BB5, 0xFF2B8A82, 0xFFB0457A))
-        .map { Color(it) }
+    val ringColors = categoryColors()
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -348,16 +347,57 @@ fun LastWeekCard() {
 
 /** A section folded to one summary row (Plan's Income and Bills); tap to open it. */
 @Composable
-fun Fold(key: String, title: String, summary: String, content: @Composable () -> Unit) {
+fun Fold(key: String, title: String, summary: String, mark: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     var open by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable { open = !open }, shape = RoundedCornerShape(20.dp)) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            mark()
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.SemiBold)
                 Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(if (open) "▾" else "▸", style = MaterialTheme.typography.titleMedium)
+            Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, if (open) "Close" else "Open",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (open) content()
+}
+
+/** A color per budgeted category, in order (Today's rings, Plan's bars); amber and red still take over near and over budget. */
+@Composable
+fun categoryColors() = (if (isDark()) listOf(0xFF5FD39A, 0xFF8EC9E6, 0xFFB9A6E8, 0xFF7FD8D0, 0xFFF2A7C4)
+    else listOf(0xFF2E7D5B, 0xFF2F6F8F, 0xFF6B5BB5, 0xFF2B8A82, 0xFFB0457A)).map { Color(it) }
+
+/** A rounded square with an icon or a few characters: the leading mark on Plan's rows. */
+@Composable
+fun RowMark(text: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
+    Surface(Modifier.size(40.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.primary) {
+        Box(contentAlignment = Alignment.Center) {
+            icon?.let { Icon(it, null, Modifier.size(20.dp)) }
+            text?.let { Text(it, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+/** A Plan spending row: the name and how it stands, and a short bar in the category's color. Tap to open it. */
+@Composable
+fun PlanRow(name: String, status: String, spent: Long, budget: Long?, color: Color, onClick: () -> Unit, indent: Boolean = false,
+            expanded: Boolean? = null) {
+    val near = budget != null && budget > 0 && spent * 10 >= budget * 9
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(start = if (indent) 16.dp else 0.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(name, fontWeight = if (indent) FontWeight.Normal else FontWeight.SemiBold)
+            Text(status, style = MaterialTheme.typography.bodySmall,
+                color = if (near) budgetColor(spent, budget!!) else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (budget != null && budget > 0) Box(Modifier.size(90.dp, 8.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth((spent.toFloat() / budget).coerceIn(0f, 1f)).clip(RoundedCornerShape(50))
+                .background(if (near) budgetColor(spent, budget) else color))
+        } else Text(money(spent), style = MaterialTheme.typography.bodyMedium)
+        // says it opens: › closed, ⌄ open
+        expanded?.let { Icon(if (it) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            if (it) "Close" else "Show charges", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
 }

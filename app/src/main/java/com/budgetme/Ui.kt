@@ -14,6 +14,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -531,17 +532,13 @@ fun MonthScreen(cats: List<Category>, onOpen: (Long) -> Unit) {
     val spentTotal = byCat.values.sumOf { l -> l.sumOf { it.amountCents } }
     val open = remember(ym) { mutableStateListOf<String>() }  // expanded rows
     fun toggle(key: String) { if (key in open) open -= key else open += key }
-    @Composable fun SectionRow(key: String, label: String, charges: List<Txn>, budget: Long?, bold: Boolean) {
-        BudgetRow(label, charges.sumOf { it.amountCents }, budget, bold, key in open) { toggle(key) }
-        if (key in open) Charges(charges, onOpen)
-    }
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { ym = m.minusMonths(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
             Row(Modifier.weight(1f).clickable { picking = true }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(m.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleLarge)
+                Text(m.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Icon(Icons.Filled.ArrowDropDown, "Pick a month")
             }
             IconButton(onClick = { ym = m.plusMonths(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month") }
@@ -555,32 +552,52 @@ fun MonthScreen(cats: List<Category>, onOpen: (Long) -> Unit) {
         SavingForCard(ym, lines)
         if (isCurrent) UpcomingBills(ym, lines)
         val income = lines.filter { it.section == "income" && !it.deleted && !isComputed(it) }
-        Fold("income", "Income: ${money(income.sumOf { it.actualCents ?: 0L })} in", "${income.count { (it.actualCents ?: 0L) != 0L }} of ${income.size} lines") {
+        Fold("income", "Income: ${money(income.sumOf { it.actualCents ?: 0L })} in", "${income.count { (it.actualCents ?: 0L) != 0L }} of ${income.size} lines",
+            mark = { RowMark("+") }) {
             LinesBlock("Income", "income", ym, lines, bal)
         }
         val bills = lines.filter { it.section == "fixed" && !it.deleted && !isComputed(it) }
         val next = dueBills(lines, m) { Reminders.dueDay(ctx, it) }.filter { !it.due.isBefore(today) }.minByOrNull { it.due }
         Fold("bills", "Bills: ${bills.count { it.actualCents != null }} of ${bills.size} paid",
-            next?.let { "Next: ${it.line.name}, ${dueLabel(it.due, today)}" } ?: "${money(bills.sumOf { it.actualCents ?: 0L })} paid") {
+            next?.let { "Next: ${it.line.name}, ${dueLabel(it.due, today)}" } ?: "${money(bills.sumOf { it.actualCents ?: 0L })} paid",
+            mark = { if (bills.all { it.actualCents != null }) RowMark(icon = Icons.Default.Check) else RowMark("${bills.count { it.actualCents == null }}") }) {
             LinesBlock("Monthly bills", "fixed", ym, lines)
         }
         Text("Spending", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
-        Text("Tap a row to see its charges.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        for (c in shown) {
-            val mine = byCat[c.id]!!
-            Spacer(Modifier.height(12.dp))
-            SectionRow(c.id, c.name, mine, c.budgetCents, bold = true)
-            weeksOf[c.id]?.let { weeks ->
-                Column(Modifier.padding(start = 16.dp)) {
-                    for (w in weeks) SectionRow("${c.id}#${w.week}", "Wk ${w.week} · ${dayRange(w.days)}",
-                        mine.filter { it.funWeek == w.week }, w.budget, bold = false)
-                    val unweeked = mine.filter { it.funWeek == null }
-                    if (unweeked.isNotEmpty()) SectionRow("${c.id}#none", "No week", unweeked, null, bold = false)
+        Text("Tap a category to see its charges.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // one card, as in the mockup: a row per category with a short bar in its color (the same colors as Today's rings)
+        val colors = categoryColors()
+        val budgetedList = cats.filter { !it.archived && (it.budgetCents ?: 0) > 0 }
+        fun leftOf(spent: Long, budget: Long) = if (spent > budget) "${money(spent - budget)} over" else "${money(budget - spent)} left"
+        Card(Modifier.fillMaxWidth().padding(vertical = 8.dp), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                shown.forEachIndexed { i, c ->
+                    if (i > 0) HorizontalDivider()
+                    val mine = byCat[c.id]!!; val spent = mine.sumOf { it.amountCents }; val budget = c.budgetCents
+                    val color = budgetedList.indexOf(c).takeIf { it >= 0 }?.let { colors[it % colors.size] } ?: MaterialTheme.colorScheme.onSurfaceVariant
+                    val weeks = weeksOf[c.id]
+                    val cw = weeks?.let { if (isCurrent) currentWeek(it, today) else null }
+                    PlanRow(c.name, when {
+                        budget == null -> "${mine.size} charge${if (mine.size == 1) "" else "s"}"
+                        cw != null -> "Weekend ${cw.week} of ${weeks.size} · ${leftOf(cw.spent, cw.budget)}"
+                        else -> leftOf(spent, budget) + " of ${money(budget)}"
+                    }, cw?.spent ?: spent, cw?.budget ?: budget, color, { toggle(c.id) }, expanded = c.id in open)  // a weekend budget's bar shows this weekend
+                    if (c.id in open) {
+                        weeks?.forEach { w ->
+                            PlanRow("Wk ${w.week} · ${dayRange(w.days)}", leftOf(w.spent, w.budget) + " of ${money(w.budget)}", w.spent, w.budget, color,
+                                { toggle("${c.id}#${w.week}") }, indent = true, expanded = "${c.id}#${w.week}" in open)
+                            if ("${c.id}#${w.week}" in open) Charges(mine.filter { it.funWeek == w.week }, onOpen)
+                        }
+                        if (weeks == null) Charges(mine, onOpen) else mine.filter { it.funWeek == null }.takeIf { it.isNotEmpty() }?.let { Charges(it, onOpen) }
+                    }
+                }
+                HorizontalDivider()
+                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+                    Text("Variable spending", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Text("${money(spentTotal)} of ${money(budgetTotal)}", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-        HorizontalDivider(Modifier.padding(vertical = 16.dp))
-        BudgetRow("Variable spending", spentTotal, budgetTotal, bold = true)
         Spacer(Modifier.height(16.dp))
     }
     if (paying) CardPaymentDialog(unpaid) { paying = false }
