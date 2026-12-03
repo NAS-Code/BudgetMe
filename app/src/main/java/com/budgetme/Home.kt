@@ -83,13 +83,26 @@ suspend fun budgetImpact(ctx: Context, t: Txn, c: Choice): String? {
     return "$label: ${money(left)} → ${leftText(left - t.amountCents)}"
 }
 
+/** A 24x24 line icon from SVG path data (the mockup's icons; the core icon set has no flame or tray). */
+fun lineIcon(name: String, vararg paths: String): androidx.compose.ui.graphics.vector.ImageVector =
+    androidx.compose.ui.graphics.vector.ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+        for (d in paths) addPath(androidx.compose.ui.graphics.vector.PathParser().parsePathString(d).toNodes(),
+            stroke = androidx.compose.ui.graphics.SolidColor(Color.Black), strokeLineWidth = 2f,
+            strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round)
+    }.build()
+val FlameIcon = lineIcon("flame", "M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-6 1-9z")
+val TrayIcon = lineIcon("tray", "M7 5h10a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z", "M4 13h4l2 3h4l2-3h4")
+
 @Composable
 fun StreakChip(days: Int, best: Boolean = false) {
     if (days <= 0) return
     val amber = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFFF0BE5A) else Color(0xFF8A5A00)
     Surface(shape = RoundedCornerShape(50), color = amber.copy(alpha = 0.16f), contentColor = amber) {
-        Text("$days-day streak" + if (best) " · new best" else "", Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(FlameIcon, null, Modifier.size(16.dp))
+            Text("$days-day streak" + if (best) " · new best" else "", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
@@ -126,6 +139,10 @@ fun TodayScreen(cats: List<Category>, onSort: () -> Unit, onPlan: () -> Unit, on
     }
     val budgetTotal = budgeted.sumOf { it.budgetCents!! }; val spentTotal = budgeted.sumOf { spentBy[it.id] ?: 0L }
     val pace = budgetTotal * today.dayOfMonth / m.lengthOfMonth()
+    // a color per category, as in the mockup (amber and red still take over near and over budget)
+    val ringColors = (if (androidx.compose.foundation.isSystemInDarkTheme())
+        listOf(0xFF5FD39A, 0xFF8EC9E6, 0xFFB9A6E8, 0xFF7FD8D0, 0xFFF2A7C4) else listOf(0xFF2E7D5B, 0xFF2F6F8F, 0xFF6B5BB5, 0xFF2B8A82, 0xFFB0457A))
+        .map { Color(it) }
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -139,9 +156,12 @@ fun TodayScreen(cats: List<Category>, onSort: () -> Unit, onPlan: () -> Unit, on
             IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Settings and categories") }
         }
 
+        val heroTop = MaterialTheme.colorScheme.primaryContainer
+        val heroBottom = androidx.compose.ui.graphics.lerp(heroTop, MaterialTheme.colorScheme.background, 0.45f)
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
+            Column(Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(heroTop, heroBottom))).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // side by side, same size: the daily number (monthly budgets) and each weekend budget, each saying where it comes from
                 val daysLeft = m.lengthOfMonth() - today.dayOfMonth + 1
                 val monthlyLeft = monthlyLeft(cats, spentBy)
@@ -164,9 +184,14 @@ fun TodayScreen(cats: List<Category>, onSort: () -> Unit, onPlan: () -> Unit, on
                     }
                 }
                 if (budgetTotal > 0) {
-                    LinearProgressIndicator(progress = { (spentTotal.toFloat() / budgetTotal).coerceIn(0f, 1f) },
-                        Modifier.fillMaxWidth().padding(top = 8.dp).height(10.dp), color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f), drawStopIndicator = {})
+                    // the bar, with a tick where an even pace would be today
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp).height(18.dp), contentAlignment = Alignment.CenterStart) {
+                        LinearProgressIndicator(progress = { (spentTotal.toFloat() / budgetTotal).coerceIn(0f, 1f) },
+                            Modifier.fillMaxWidth().height(10.dp), color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f), drawStopIndicator = {})
+                        Box(Modifier.offset(x = maxWidth * (pace.toFloat() / budgetTotal).coerceIn(0f, 1f) - 1.dp).size(2.dp, 18.dp)
+                            .background(MaterialTheme.colorScheme.onPrimaryContainer, RoundedCornerShape(1.dp)))
+                    }
                     Text("Spent ${money(spentTotal)} of ${money(budgetTotal)} · " +
                         if (spentTotal <= pace) "${money(pace - spentTotal)} under an even pace" else "${money(spentTotal - pace)} over an even pace",
                         style = MaterialTheme.typography.bodySmall)
@@ -200,7 +225,8 @@ fun TodayScreen(cats: List<Category>, onSort: () -> Unit, onPlan: () -> Unit, on
                 BoxWithConstraints { val third = maxWidth / 3
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         for (row in budgeted.chunked(3)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            for (c in row) BudgetRing(c.name, spentBy[c.id] ?: 0L, c.budgetCents!!, weeks[c.id], Modifier.width(third), onPlan)
+                            for (c in row) BudgetRing(c.name, spentBy[c.id] ?: 0L, c.budgetCents!!, weeks[c.id], Modifier.width(third), onPlan,
+                        ringColors[budgeted.indexOf(c) % ringColors.size])
                         }
                     }
                 }

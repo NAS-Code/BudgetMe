@@ -34,6 +34,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -79,7 +80,7 @@ class MainActivity : ComponentActivity() {
 
 // Settings and Categories open from the gear on Today (and go back with Back).
 private val TABS: List<Pair<String, @Composable () -> Unit>> = listOf(
-    "Today" to { Icon(Icons.Default.Home, null) }, "Sort" to { Icon(Icons.Default.Notifications, null) },
+    "Today" to { Icon(Icons.Default.Home, null) }, "Sort" to { Icon(TrayIcon, null) },
     "Plan" to { Icon(Icons.Default.DateRange, null) }, "Insights" to { Icon(painterResource(R.drawable.ic_trends), null) })
 
 @Composable
@@ -587,12 +588,13 @@ fun MonthScreen(cats: List<Category>, onOpen: (Long) -> Unit) {
 
 /** A category's budget as a ring. week: the current Fun week, shown instead of the month's leftover. */
 @Composable
-fun BudgetRing(name: String, spent: Long, budget: Long, week: WeekStatus?, modifier: Modifier, onClick: () -> Unit) {
+fun BudgetRing(name: String, spent: Long, budget: Long, week: WeekStatus?, modifier: Modifier, onClick: () -> Unit, color: Color? = null) {
     Column(modifier.clickable(onClick = onClick).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
+            // the category's own color until it's near or over budget (amber, red)
             CircularProgressIndicator(progress = { (spent.toFloat() / budget).coerceIn(0f, 1f) }, Modifier.fillMaxSize(),
-                color = budgetColor(spent, budget), trackColor = MaterialTheme.colorScheme.surface, strokeWidth = 7.dp, gapSize = 0.dp)
-            Text("${(spent * 100 / budget)}%", style = MaterialTheme.typography.labelLarge)
+                color = if (color != null && spent * 10 < budget * 9) color else budgetColor(spent, budget),
+                trackColor = MaterialTheme.colorScheme.surface, strokeWidth = 8.dp, gapSize = 0.dp)
         }
         Text(name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val (b, s) = week?.let { it.budget to it.spent } ?: (budget to spent)

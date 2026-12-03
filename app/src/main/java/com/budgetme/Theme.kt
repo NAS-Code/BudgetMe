@@ -29,12 +29,22 @@ private val Dark = darkColorScheme(
     surfaceContainerHigh = Color(0xFF252B27), surfaceContainerHighest = Color(0xFF303632),
 )
 
+// Space Grotesk for numbers and headings, Inter for the rest (bundled, SIL Open Font License: third_party/fonts).
+// Both are variable fonts: one file, every weight.
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun family(res: Int, weights: List<Int>) = androidx.compose.ui.text.font.FontFamily(weights.map { w ->
+    androidx.compose.ui.text.font.Font(res, androidx.compose.ui.text.font.FontWeight(w),
+        variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
+})
+private val Grotesk = family(R.font.space_grotesk, listOf(400, 500, 600, 700))
+private val Inter = family(R.font.inter, listOf(400, 500, 600, 700))
+
 // Tabular figures everywhere, so amounts line up in columns.
-private fun TextStyle.tnum() = copy(fontFeatureSettings = "tnum")
+private fun TextStyle.tnum(f: androidx.compose.ui.text.font.FontFamily) = copy(fontFeatureSettings = "tnum", fontFamily = f)
 private val Type = Typography().run {
-    copy(displayLarge.tnum(), displayMedium.tnum(), displaySmall.tnum(), headlineLarge.tnum(), headlineMedium.tnum(), headlineSmall.tnum(),
-        titleLarge.tnum(), titleMedium.tnum(), titleSmall.tnum(), bodyLarge.tnum(), bodyMedium.tnum(), bodySmall.tnum(),
-        labelLarge.tnum(), labelMedium.tnum(), labelSmall.tnum())
+    copy(displayLarge.tnum(Grotesk), displayMedium.tnum(Grotesk), displaySmall.tnum(Grotesk), headlineLarge.tnum(Grotesk),
+        headlineMedium.tnum(Grotesk), headlineSmall.tnum(Grotesk), titleLarge.tnum(Grotesk), titleMedium.tnum(Inter), titleSmall.tnum(Inter),
+        bodyLarge.tnum(Inter), bodyMedium.tnum(Inter), bodySmall.tnum(Inter), labelLarge.tnum(Inter), labelMedium.tnum(Inter), labelSmall.tnum(Inter))
 }
 
 @Composable
