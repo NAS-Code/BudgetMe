@@ -553,7 +553,7 @@ fun MonthScreen(cats: List<Category>, onOpen: (Long) -> Unit) {
         if (isCurrent) UpcomingBills(ym, lines)
         val income = lines.filter { it.section == "income" && !it.deleted && !isComputed(it) }
         Fold("income", "Income: ${money(income.sumOf { it.actualCents ?: 0L })} in", "${income.count { (it.actualCents ?: 0L) != 0L }} of ${income.size} lines",
-            mark = { RowMark("+") }) {
+            mark = { RowMark("$") }) {
             LinesBlock("Income", "income", ym, lines, bal)
         }
         val bills = lines.filter { it.section == "fixed" && !it.deleted && !isComputed(it) }

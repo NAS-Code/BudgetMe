@@ -252,16 +252,17 @@ fun PayPicker(schedule: PaySchedule?, anchor: String, more: @Composable () -> Un
 @Composable
 fun LinesBlock(title: String, section: String, month: String, lines: List<Line>, bal: Balance? = null) {
     var editing by remember { mutableStateOf<Line?>(null) }
-    var open by remember(month) { mutableStateOf(false) }
+    // Plan's Income / Bills card is the drop-down; this lists everything in it
     val mine = lines.filter { it.section == section }
-    Column(Modifier.padding(top = 12.dp)) {
-        Row(Modifier.clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
-            Text((if (open) "▾ " else "▸ ") + title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+    Column {
+        HorizontalDivider(Modifier.padding(bottom = 8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Total · actual / estimate", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("${money(mine.filter { !isComputed(it) }.sumOf { it.actualCents ?: 0 })} / ${money(mine.filter { !isComputed(it) }.sumOf { it.estimateCents ?: 0 })}",
                 fontWeight = FontWeight.SemiBold)
         }
-        Text("actual / estimate", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (open) for (l in mine) Row(Modifier.fillMaxWidth().clickable { editing = l }.padding(start = 8.dp, top = 4.dp, bottom = 4.dp)) {
+        for (l in mine) Row(Modifier.fillMaxWidth().clickable { editing = l }.padding(start = 8.dp, top = 4.dp, bottom = 4.dp)) {
             Text(l.name + if (isCarry(l)) " (rest of last month's balance)" else if (isSurplusIn(l)) " (last month's surplus)" else "", Modifier.weight(1f))
             Text(when {
                 // the app's own split of last month's balance: the surplus can be negative here (the sheet shows 0)
@@ -270,7 +271,7 @@ fun LinesBlock(title: String, section: String, month: String, lines: List<Line>,
                 else -> "${l.actualCents?.let { money(it) + if (l.onCard) " on card" else "" } ?: "—"} / ${l.estimateCents?.let { money(it) } ?: "—"}"
             }, color = if (l.actualCents == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
         }
-        if (open) TextButton(onClick = { editing = Line(month = month, section = section, name = "", estimateCents = null, actualCents = null, sort = 1000 + mine.size) }) {
+        TextButton(onClick = { editing = Line(month = month, section = section, name = "", estimateCents = null, actualCents = null, sort = 1000 + mine.size) }) {
             Text(if (section == "income") "+ Add income" else "+ Add bill")
         }
     }

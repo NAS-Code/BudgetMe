@@ -352,8 +352,9 @@ fun LastWeekCard() {
 @Composable
 fun Fold(key: String, title: String, summary: String, mark: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     var open by androidx.compose.runtime.saveable.rememberSaveable(key) { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable { open = !open }, shape = RoundedCornerShape(20.dp)) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // one tap opens everything, inside the same card (no second drop-down)
+    Card(Modifier.fillMaxWidth().padding(vertical = 6.dp), shape = RoundedCornerShape(20.dp)) {
+        Row(Modifier.clickable { open = !open }.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             mark()
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.SemiBold)
@@ -362,8 +363,8 @@ fun Fold(key: String, title: String, summary: String, mark: @Composable () -> Un
             Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, if (open) "Close" else "Open",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (open) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { content() }
     }
-    if (open) content()
 }
 
 /** A color per budgeted category, in order (Today's rings, Plan's bars); amber and red still take over near and over budget. */
