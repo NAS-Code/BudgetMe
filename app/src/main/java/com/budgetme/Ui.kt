@@ -918,12 +918,13 @@ fun SettingsScreen(onCategories: () -> Unit = {}) {
                 Sheets.idFrom(v).let { id -> prefs.edit().apply { if (id != null) putString("sheet_id", id) else remove("sheet_id") }.apply() }
             }, label = { Text("Spreadsheet link") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 isError = sheetLink.isNotBlank() && Sheets.idFrom(sheetLink) == null)
+            // the account on its own row, then Preview and Sync now side by side (three in a row didn't fit)
+            OutlinedButton(onClick = { connect() }, Modifier.fillMaxWidth()) { Text(if (connected) "Reconnect Google" else "Connect Google account") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { connect() }) { Text(if (connected) "Reconnect Google" else "Connect Google account") }
-                OutlinedButton(enabled = sheetOn, onClick = {
+                OutlinedButton(enabled = sheetOn, modifier = Modifier.weight(1f), onClick = {
                     sheetStatus = "Checking…"; Brain.scope.launch { sheetStatus = Sheets.sync(ctx, Sheets.Mode.PREVIEW) }
                 }) { Text("Preview") }
-                OutlinedButton(enabled = sheetOn, onClick = {
+                Button(enabled = sheetOn, modifier = Modifier.weight(1f), onClick = {
                     sheetStatus = "Syncing…"; Brain.scope.launch { sheetStatus = Sheets.sync(ctx, Sheets.Mode.MANUAL) }
                 }) { Text("Sync now") }
             }
@@ -951,8 +952,8 @@ fun SettingsScreen(onCategories: () -> Unit = {}) {
 
         SettingsSection("Captured alerts", "${alerts.size} alerts · ${alerts.size - parsed} not parsed") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { Brain.scope.launch { alertStatus = "Parsed ${Brain.reparse(ctx)} more alerts." } }) { Text("Parse again") }
-                OutlinedButton(enabled = alerts.isNotEmpty(), onClick = {
+                OutlinedButton(modifier = Modifier.weight(1f), onClick = { Brain.scope.launch { alertStatus = "Parsed ${Brain.reparse(ctx)} more alerts." } }) { Text("Parse again") }
+                OutlinedButton(enabled = alerts.isNotEmpty(), modifier = Modifier.weight(1f), onClick = {
                     val dump = alerts.joinToString("\n") { "${it.pkg}\t${if (it.txnId != null) "parsed" else "UNPARSED"}\t${it.title}\t${it.text}" }
                     ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("alerts", dump))
                 }) { Text("Copy all") }
@@ -970,16 +971,9 @@ fun SettingsScreen(onCategories: () -> Unit = {}) {
 
 /** Settings group: a tappable header with a one-line summary; the controls show when it's open. Starts closed. */
 @Composable
-fun SettingsSection(title: String, summary: String, content: @Composable ColumnScope.() -> Unit) {
-    var open by rememberSaveable(title) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 10.dp)) {
-        Text((if (open) "▾ " else "▸ ") + title, style = MaterialTheme.typography.titleMedium)
-        if (!open) Text(summary, Modifier.padding(start = 18.dp), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    if (open) Column(Modifier.padding(start = 18.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
-    HorizontalDivider()
-}
+fun SettingsSection(title: String, summary: String, content: @Composable ColumnScope.() -> Unit) =
+    // the same card as Plan's rows: title and summary aligned, a chevron, the content inside the card
+    Fold("settings:$title", title, summary) { Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = content) }
 
 /** Checklist line: true = done, false = still to do, null = the app can't tell. action: button that opens the right place. */
 @Composable

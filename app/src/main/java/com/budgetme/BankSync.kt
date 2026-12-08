@@ -683,13 +683,13 @@ fun BankSettings() {
             TextButton(onClick = { removing = id to name }) { Text("Remove") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled = backend.isNotBlank(), onClick = connect) { Text("Connect a bank") }
-            OutlinedButton(enabled = banks.isNotEmpty(), onClick = {
+            OutlinedButton(enabled = backend.isNotBlank(), modifier = Modifier.weight(1f), onClick = connect) { Text("Connect a bank") }
+            OutlinedButton(enabled = banks.isNotEmpty(), modifier = Modifier.weight(1f), onClick = {
                 status = "Syncing…"; Brain.scope.launch { status = BankSync.sync(ctx) }
             }) { Text("Sync now") }
         }
         // Sync now reads what Plaid already has; this asks Plaid to go back to the bank first (it lags the bank's website)
-        OutlinedButton(enabled = banks.isNotEmpty(), onClick = {
+        OutlinedButton(enabled = banks.isNotEmpty(), modifier = Modifier.fillMaxWidth(), onClick = {
             status = "Asking the bank…"; Brain.scope.launch { status = BankSync.checkBank(ctx) }
         }) { Text("Check the bank now") }
         if (status.isNotEmpty()) Text(status, style = MaterialTheme.typography.bodySmall)
