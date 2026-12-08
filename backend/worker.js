@@ -20,6 +20,7 @@
 // ponytail: no webhooks yet (the phone syncs every 15 min and after alerts); KV is fine for one row per user.
 
 import { categorize } from "./categorize.js";
+import { allow } from "./ratelimit.js";
 
 const PLAID = { sandbox: "https://sandbox.plaid.com", production: "https://production.plaid.com" };
 
@@ -29,6 +30,9 @@ export default {
       const user = await signedIn(req, env);
       if (!user) return json({ error: "sign in with Google" }, 401);
       const url = new URL(req.url), path = url.pathname, m = req.method;
+      // a paid Plaid plan charges by the call: limit how often each user can reach it (ratelimit.js)
+      const wait = m === "POST" ? await allow(env, user, path) : null;
+      if (wait) return json({ error: wait }, 429);
       if (m === "POST" && path === "/link-token") return json(await linkToken(env, user, (await req.json().catch(() => ({}))).days));
       if (m === "POST" && path === "/items") return json(await addItem(env, user, await req.json()));
       if (m === "GET" && path === "/items") return json((await load(env, user)).map(({ id, institution }) => ({ id, institution })));
