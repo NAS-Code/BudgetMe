@@ -21,6 +21,28 @@ fun bucketOf(l: Line) = l.name.removePrefix(SAVE_PREFIX).trim()
 fun isSavingsLine(l: Line) = isSaveLine(l) || l.name.startsWith(LEFTOVER_PREFIX) || l.name.startsWith(OVER_PREFIX)
 private fun same(a: String, b: String) = a.trim().equals(b.trim(), ignoreCase = true)
 
+/** The bucket a Saving-for line belongs to ("Save: TV", "Left over from TV", "Over savings: TV" -> "TV"); null for other lines. */
+fun bucketName(l: Line): String? = when {
+    isSaveLine(l) -> bucketOf(l)
+    l.name.startsWith(LEFTOVER_PREFIX) -> l.name.removePrefix(LEFTOVER_PREFIX).trim()
+    l.name.startsWith(OVER_PREFIX) -> l.name.removePrefix(OVER_PREFIX).trim()
+    else -> null
+}
+
+/**
+ * What deleting a line from Plan deletes. A bucket's lines balance each other (Save lines took the money out, Left over
+ * / Over savings settle it), so deleting one alone would leave the balance off:
+ * - an ordinary line, or a Save line of a bucket still saving (that just takes the money back): only that line;
+ * - a bucket that's done (Stop saving): all its lines together, as if it never happened;
+ * - a bucket that paid for a purchase: nothing (null), since the purchase counts on those lines.
+ */
+fun linesToDelete(l: Line, savingsLines: List<Line>, open: List<String>, bought: Set<String>): List<Line>? {
+    val name = bucketName(l) ?: return listOf(l)
+    if (open.any { same(it, name) }) return listOf(l)
+    if (bought.any { same(it, name) }) return null
+    return savingsLines.filter { !it.deleted && bucketName(it)?.let { n -> same(n, name) } == true }.ifEmpty { listOf(l) }
+}
+
 /** What a bucket has: its Save lines' actuals, every month. */
 fun savedIn(bucket: String, saveLines: List<Line>) = saveLines.filter { isSaveLine(it) && !it.deleted && same(bucketOf(it), bucket) }
     .sumOf { it.actualCents ?: 0L }
@@ -105,6 +127,13 @@ object Savings {
     suspend fun remove(ctx: Context, bucket: String): Boolean {
         if (savedIn(bucket, AppDb.get(ctx).dao().saveLines()) != 0L) return false
         drop(ctx, bucket); return true
+    }
+
+    /** linesToDelete with this phone's buckets, lines and purchases. */
+    suspend fun deletePlan(ctx: Context, l: Line): List<Line>? {
+        val dao = AppDb.get(ctx).dao()
+        return linesToDelete(l, dao.savingsLines(), buckets(ctx).map { it.name },
+            dao.savedBuys().mapNotNull { it.tier?.removePrefix("saved:") }.toSet())
     }
 
     suspend fun state(ctx: Context, month: String): SavingsState {

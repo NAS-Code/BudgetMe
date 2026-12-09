@@ -30,6 +30,21 @@ class SavingsTest {
         return r
     }
 
+    @Test fun aFinishedBucketsLinesAreDeletedTogether() {
+        val stopped = settleLine("TV", 30000, 0, "2026-11", 9)!!  // Stop saving: all of it back as income
+        val lines = listOf(octSave, novSave, stopped, line(6, "2026-11", "fixed", "Rent", 150000))
+        // still saving: a Save line alone (that just takes the money back)
+        assertEquals(listOf(novSave), linesToDelete(novSave, lines, listOf("TV"), emptySet()))
+        // done (Stop saving): every TV line, from either end, nothing else
+        assertEquals(setOf(octSave, novSave, stopped), linesToDelete(novSave, lines, emptyList(), emptySet())!!.toSet())
+        assertEquals(setOf(octSave, novSave, stopped), linesToDelete(stopped, lines, emptyList(), emptySet())!!.toSet())
+        // paid for a purchase: can't be deleted
+        assertEquals(null, linesToDelete(novSave, lines, emptyList(), setOf("TV")))
+        // an ordinary line is just itself
+        assertEquals(listOf(lines[3]), linesToDelete(lines[3], lines, emptyList(), emptySet()))
+        assertEquals("TV", bucketName(stopped))
+    }
+
     @Test fun savingIsInTheBankButNotInBudgetMe() {
         val sv = savingsState(listOf(Bucket("TV", 30000)), listOf(octSave, novSave), emptyList(), "2026-11")
         assertEquals(SavingsState(30000, 20000, emptyList(), listOf("TV")), sv)

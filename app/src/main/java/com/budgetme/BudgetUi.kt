@@ -337,11 +337,22 @@ fun LineDialog(line: Line, onDone: () -> Unit) {
                 TextButton(onClick = onDone) { Text(if (carry) "Close" else "Cancel") }
             }
         })
-    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false },
-        title = { Text("Delete ${line.name}?") },
-        text = { Text("It's removed from this month in the app and from your sheet.") },
-        confirmButton = { TextButton(onClick = { Brain.scope.launch { Brain.deleteLine(ctx, line) }; confirmDelete = false; onDone() }) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
+    if (confirmDelete) {
+        // a Saving-for line can't be deleted on its own when its bucket is done: its lines balance each other
+        val plan by produceState<List<Line>?>(listOf(line), line) { value = withContext(Dispatchers.IO) { Savings.deletePlan(ctx, line) } }
+        val bucket = bucketName(line)
+        AlertDialog(onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete ${line.name}?") },
+            text = { Text(when {
+                plan == null -> "This paid for $bucket from savings, so it can't be deleted: your balance counts on it."
+                plan!!.size > 1 -> "Its lines for $bucket balance each other, so they're deleted together, as if it never happened: " +
+                    plan!!.joinToString { "${it.name} (${monthAbbr(it.month)}, ${money(it.actualCents ?: 0)})" } + "."
+                else -> "It's removed from this month in the app and from your sheet."
+            }) },
+            confirmButton = { if (plan != null) TextButton(onClick = { Brain.scope.launch { Brain.deleteLines(ctx, line) }; confirmDelete = false; onDone() }) {
+                Text(if (plan!!.size > 1) "Delete all ${plan!!.size}" else "Delete") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(if (plan == null) "OK" else "Cancel") } })
+    }
 }
 
 /** Enter the payment; the oldest charges that add up to it are ticked (Budget.pickPayment); adjust, then confirm. */

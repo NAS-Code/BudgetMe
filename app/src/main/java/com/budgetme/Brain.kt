@@ -318,6 +318,12 @@ object Brain {
         if (l.sheetHash == null) dao.delete(l) else dao.save(l.copy(deleted = true))
         Sheets.request(ctx)
     }
+    /** Delete a line the way Savings.deletePlan says (a finished bucket's lines go together); false if it can't be. */
+    suspend fun deleteLines(ctx: Context, l: Line): Boolean {
+        val all = Savings.deletePlan(ctx, l) ?: return false
+        for (x in all) deleteLine(ctx, x)
+        return true
+    }
 
     /** A new month starts with last month's Income and Monthly lines: same names and estimates, no actuals yet. */
     suspend fun startMonthLines(ctx: Context, month: String) {

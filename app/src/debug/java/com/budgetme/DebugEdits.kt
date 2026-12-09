@@ -53,6 +53,11 @@ class DebugEdits : BroadcastReceiver() {
                     "#$id ${t.amountCents} -> $cents"
                 }
             }
+            "delline" -> {  // delete a Plan line (--el id <line> --el expect <actual cents>), the way Plan's Delete does
+                val l = dao.line(i.getLongExtra("id", -1)) ?: return "no line"
+                if (l.actualCents != i.getLongExtra("expect", Long.MIN_VALUE)) return "${l.name} is ${l.actualCents}: unchanged"
+                if (Brain.deleteLines(ctx, l)) "deleted ${l.name} (${l.month})" else "${l.name} can't be deleted"
+            }
             "paybill" -> {  // a filed transfer refiled as paying a bill (--el id <txn> --el line <line id>)
                 val t = dao.txn(i.getLongExtra("id", -1))?.takeIf { it.status == "transfer_filed" } ?: return "not a filed transfer"
                 val line = dao.line(i.getLongExtra("line", -1)) ?: return "no line"
