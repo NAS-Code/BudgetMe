@@ -50,6 +50,13 @@ class ReconcileTest {
         assertEquals("Paycheck (Nov 8) counts toward Dec", r.nextMonth.single().label)
     }
 
+    @Test fun aSplitPurchaseIsOneBankCharge() {
+        val original = buy(10, 3000, "2026-11-03", feedId = "f1")
+        val part = buy(11, 1000, "2026-11-03").copy(splitOf = 10, categoryId = "groceries")
+        val r = run(100000, usual + bank("f1", 4000, "2026-11-03"), listOf(original, part))
+        assertEquals(emptyList<Diff>(), r.items)
+    }
+
     @Test fun matchingMonthHasNothingToShow() {
         val feed = usual + bank("f1", 2000, "2026-11-03") + bank("c1", 3000, "2026-11-05", "CHASE CREDIT CRD EPAY 261105")
         val r = run(100000, feed, listOf(buy(10, 2000, "2026-11-03", feedId = "f1"),

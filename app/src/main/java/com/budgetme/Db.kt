@@ -33,6 +33,9 @@ data class Txn(
     @ColumnInfo(defaultValue = "0") val cardPaidCents: Long = 0,
     // The bank feed transaction (Teller id) this purchase is linked to; null = not seen in the feed yet.
     val feedId: String? = null,
+    // A part split off another purchase (its id): one bank charge, several categories. The original keeps the rest of the
+    // amount and the bank link; bank matching treats the original plus its parts as one charge.
+    val splitOf: Long? = null,
 )
 
 /** A line in a month's Income or Monthly (fixed) section: estimate vs actual, like the sheet's rows. */
@@ -135,6 +138,8 @@ interface Dao_ {
     @Query("SELECT * FROM Line WHERE deleted = 0 AND (name LIKE 'Save: %' OR name LIKE 'Left over from %' OR name LIKE 'Over savings: %')")
     suspend fun savingsLines(): List<Line>
     @Query("SELECT * FROM Txn WHERE status = 'saved_buy'") suspend fun savedBuys(): List<Txn>
+    /** The parts split off a purchase. */
+    @Query("SELECT * FROM Txn WHERE splitOf = :id ORDER BY id") suspend fun parts(id: Long): List<Txn>
     /** Purchases paid from a Saving-for bucket (status saved_buy, tier "saved:<bucket>"). */
     @Query("SELECT * FROM Txn WHERE status = 'saved_buy' AND substr(date, 1, 7) = :month") suspend fun savedBuysIn(month: String): List<Txn>
     @Query("SELECT * FROM Txn WHERE budgetMonth IN (:months)") suspend fun inMonths(months: List<String>): List<Txn>
@@ -217,7 +222,7 @@ interface Dao_ {
     suspend fun seenAlert(pkg: String, text: String, since: Long): Int
 }
 
-@Database(entities = [Txn::class, Category::class, MerchantAlias::class, RawAlert::class, Line::class], version = 7, exportSchema = false)
+@Database(entities = [Txn::class, Category::class, MerchantAlias::class, RawAlert::class, Line::class], version = 8, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): Dao_
 
@@ -254,6 +259,10 @@ abstract class AppDb : RoomDatabase() {
                 }, object : Migration(6, 7) {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE `Txn` ADD COLUMN `feedId` TEXT")
+                    }
+                }, object : Migration(7, 8) {
+                    override fun migrate(db: SupportSQLiteDatabase) {
+                        db.execSQL("ALTER TABLE `Txn` ADD COLUMN `splitOf` INTEGER")
                     }
                 }).build().also { instance = it }
         }

@@ -129,6 +129,17 @@ class FeedTest {
         assertEquals(null, sameMoneyIn(listOf(filed), 6500, LocalDate.parse("2026-12-01"), BANK_ACCOUNT, fromFeed = true))
     }
 
+    @Test fun aSplitPurchaseMatchesItsOneBankCharge() {
+        // $40 at the store, split: $30 stays (groceries), $10 is a part (fun). The bank charges $40 once.
+        val original = txn(1, 3000, "2026-11-05", BANK_ACCOUNT, "Corner Store")
+        val part = txn(2, 1000, "2026-11-05", BANK_ACCOUNT, "Corner Store").copy(splitOf = 1)
+        val p = planFeed(listOf(feed("c", 4000, "2026-11-05", BANK_ACCOUNT, "CORNER STORE")), listOf(original, part), from)
+        assertEquals(listOf(1L to "c"), p.settle.map { (t, f) -> t.id to f.id }); assertTrue(p.add.isEmpty())
+        assertEquals(4000L, p.settle.single().first.amountCents)  // matched whole, so nothing to change
+        // a part never takes a charge of its own amount
+        assertTrue(planFeed(listOf(feed("x", 1000, "2026-11-05", BANK_ACCOUNT, "CORNER STORE")), listOf(part), from).settle.isEmpty())
+    }
+
     @Test fun tipsOnlyFromTheSameMerchant() {
         // an $11.00 grocery alert must not become another shop's $13.50 charge two days earlier (within the tip limit)
         val grocery = txn(1, 1100, "2026-11-04", merchant = "Corner Grocer")

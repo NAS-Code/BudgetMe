@@ -432,7 +432,9 @@ fun TxnDialog(id: Long, cats: List<Category>, onDone: () -> Unit) {
     var week by remember(txn.id, month) { mutableStateOf(
         weeks.firstOrNull { it.week == txn.funWeek && it.budgetMonth == txn.budgetMonth } ?: suggested.lastOrNull { it.budgetMonth == month } ?: weeks.first()) }
     var confirmDelete by remember(txn.id) { mutableStateOf(false) }
+    var splitting by remember(txn.id) { mutableStateOf(false) }
     var bill by remember(txn.id, month) { mutableStateOf(BillChoice(month)) }
+    val original by produceState<Txn?>(null, txn.splitOf) { value = txn.splitOf?.let { AppDb.get(ctx).dao().txn(it) } }
 
     AlertDialog(onDismissRequest = onDone,
         title = { Text("${amountText(txn.amountCents)} · ${date.format(DateTimeFormatter.ofPattern("EEE MMM d"))}") },
@@ -441,6 +443,8 @@ fun TxnDialog(id: Long, cats: List<Category>, onDone: () -> Unit) {
                 OutlinedTextField(merchant, { merchant = it }, label = { Text("Merchant") }, singleLine = true,
                     supportingText = { if (placeholder) Text("The bank didn't say where. Type the merchant.") else if (merchant.trim() != txn.merchant) Text("Future \"${txn.merchant}\" alerts will be treated as this merchant") })
                 if (txn.rawDescriptor != txn.merchant) Text("Bank: ${txn.rawDescriptor}", style = MaterialTheme.typography.bodySmall)
+                original?.let { o -> Text("Split off ${o.merchant} (${LocalDate.parse(o.date).format(DateTimeFormatter.ofPattern("MMM d"))}). Un-split puts it back into the original.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
                 OutlinedTextField(amount, { amount = it }, label = { Text("Amount ($)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 OutlinedTextField(note, { note = it }, label = { Text("Note") }, singleLine = true)
@@ -481,14 +485,21 @@ fun TxnDialog(id: Long, cats: List<Category>, onDone: () -> Unit) {
         },
         dismissButton = {
             Row {
-                TextButton(onClick = { confirmDelete = true }) { Text("Delete") }
+                TextButton(onClick = { confirmDelete = true }) { Text(if (txn.splitOf != null) "Un-split" else "Delete") }
+                // one charge, several categories: only an original purchase (not a part, not a refund) can be split
+                if (txn.splitOf == null && txn.amountCents > 1) TextButton(onClick = { splitting = true }) { Text("Split…") }
                 TextButton(onClick = onDone) { Text("Cancel") }
             }
         })
+    if (splitting) SplitDialog(txn, cats) { splitting = false; onDone() }
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false },
-        title = { Text("Delete ${amountText(txn.amountCents)} · ${txn.merchant}?") },
-        text = { Text(if (filed(txn)) "It's removed from the app, from your sheet (if it's there), and from what the app has learned. This can't be undone."
-            else "It's removed from the Inbox. This can't be undone.") },
+        title = { Text(if (txn.splitOf != null) "Un-split this ${amountText(txn.amountCents)} part?" else "Delete ${amountText(txn.amountCents)} · ${txn.merchant}?") },
+        text = { Text(when {
+            txn.splitOf != null -> "This part is removed and its ${amountText(txn.amountCents)} goes back into the original purchase."
+            filed(txn) -> "It's removed from the app, from your sheet (if it's there), and from what the app has learned. " +
+                "If it was split, its parts go too. This can't be undone."
+            else -> "It's removed from the Inbox. This can't be undone."
+        }) },
         confirmButton = { TextButton(onClick = { Brain.scope.launch { Brain.delete(ctx, txn.id) }; confirmDelete = false; onDone() }) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
 }

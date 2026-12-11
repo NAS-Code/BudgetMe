@@ -13,6 +13,16 @@ fun fromBank(t: Txn) = !isCard(t) || t.cardPaid
 fun bankPart(t: Txn) = if (fromBank(t)) t.amountCents else t.cardPaidCents.coerceIn(minOf(0, t.amountCents), maxOf(0, t.amountCents))  // refunds are negative
 /** What a transaction did to the bank balance: a deposit added its amount, anything else took what left the bank. */
 fun bankEffect(t: Txn) = if (t.status.startsWith("deposit")) t.amountCents else -bankPart(t)
+/** Parts split off each purchase, summed by the original's id (amount; or with `part`, e.g. bankPart). */
+fun splitSums(txns: List<Txn>, part: (Txn) -> Long = { it.amountCents }): Map<Long, Long> =
+    txns.filter { it.splitOf != null }.groupBy { it.splitOf!! }.mapValues { (_, l) -> l.sumOf(part) }
+
+/** A split purchase is one bank charge: the originals at their whole amount (with their parts), the parts left out. */
+fun wholeCharges(txns: List<Txn>): List<Txn> {
+    val parts = splitSums(txns)
+    return txns.filter { it.splitOf == null }.map { t -> parts[t.id]?.let { t.copy(amountCents = t.amountCents + it) } ?: t }
+}
+
 /** How much is still on the credit card. */
 fun cardPart(t: Txn) = t.amountCents - bankPart(t)
 

@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -787,4 +789,68 @@ fun SavingForCard(month: String, lines: List<Line>) {
             confirmButton = { TextButton(onClick = { act { Savings.bought(ctx, b.name, null) }; stopping = null }) { Text("Stop saving") } },
             dismissButton = { TextButton(onClick = { stopping = null }) { Text("Keep it") } })
     }
+}
+
+/**
+ * Split a purchase across categories. The first row is the purchase itself and gets whatever the other rows don't take;
+ * each other row (a category and an amount) becomes its own purchase, linked to it. A weekend category's part goes into
+ * the week the weekend rule suggests for the purchase's date.
+ */
+@Composable
+fun SplitDialog(t: Txn, cats: List<Category>, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val active = cats.filter { !it.archived }
+    val date = LocalDate.parse(t.date)
+    fun choice(id: String) = Choice(id, if (active.firstOrNull { it.id == id }?.period == "weekend_month") funWeekOptions(date).last() else null)
+    var keepCat by remember { mutableStateOf(t.categoryId ?: Choice.list(t.choices).firstOrNull()?.categoryId) }
+    val parts = remember { mutableStateListOf<Pair<String?, String>>(null to "") }  // category, amount as typed
+    val taken = parts.sumOf { parseCents(it.second) ?: 0L }
+    val rest = t.amountCents - taken
+    val ok = keepCat != null && parts.all { it.first != null && (parseCents(it.second) ?: 0) > 0 } && rest > 0
+
+    @Composable fun CategoryPick(selected: String?, onPick: (String) -> Unit) = Box {
+        var open by remember { mutableStateOf(false) }
+        OutlinedButton(onClick = { open = true }, Modifier.fillMaxWidth()) {
+            Text(active.firstOrNull { it.id == selected }?.name ?: "Pick a category…", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Filled.ArrowDropDown, null)
+        }
+        DropdownMenu(open, { open = false }) {
+            for (c in active) DropdownMenuItem(text = { Text(c.name) }, onClick = { onPick(c.id); open = false })
+        }
+    }
+
+    AlertDialog(onDismissRequest = onDone, title = { Text("Split ${amountText(t.amountCents)} · ${t.merchant}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("One bank charge, several categories. Each part is filed (and goes to your sheet) on its own.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // each part stacked: the category full width, the amount (and Remove) under it, so nothing gets squeezed
+                Text("This purchase", style = MaterialTheme.typography.labelLarge)
+                CategoryPick(keepCat) { keepCat = it }
+                Text(if (rest > 0) "Keeps the rest: ${money(rest)}" else "Nothing left for it", style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold, color = if (rest > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+                parts.forEachIndexed { i, (cat, amt) ->
+                    HorizontalDivider()
+                    Text("Part ${i + 1}", style = MaterialTheme.typography.labelLarge)
+                    CategoryPick(cat) { parts[i] = it to amt }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(amt, { parts[i] = cat to it }, Modifier.weight(1f), label = { Text("Amount ($)") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        if (parts.size > 1) TextButton(onClick = { parts.removeAt(i) }) { Text("Remove") }
+                    }
+                }
+                TextButton(onClick = { parts += null to "" }) { Text("+ Add a part") }
+                if (rest <= 0 && taken > 0) Text("The parts add up to the whole purchase or more: leave something for the first row.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ok, onClick = {
+                val keep = choice(keepCat!!)
+                val split = parts.map { (c, a) -> choice(c!!) to parseCents(a)!! }
+                Brain.scope.launch { Brain.split(ctx, t.id, keep, split) }
+                onDone()
+            }) { Text("Split") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } })
 }

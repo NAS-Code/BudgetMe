@@ -174,6 +174,9 @@ object Brain {
             m.learn(newMerchant, newCents, date, c.categoryId)
         }
         if (teachAlias) dao.save(MerchantAlias(merchantKey(t.merchant), merchantKey(newMerchant)))
+        // a part's new amount comes out of (or goes back to) the original, so together they still match the bank charge
+        if (t.splitOf != null && newCents != t.amountCents)
+            dao.txn(t.splitOf)?.let { o -> dao.update(o.copy(amountCents = o.amountCents - (newCents - t.amountCents))) }
         val filed = t.copy(merchant = newMerchant, amountCents = newCents, categoryId = c.categoryId, funWeek = c.week?.week,
             budgetMonth = c.week?.budgetMonth ?: budgetMonth ?: date.month(), status = status, note = note ?: t.note)
         dao.update(filed)
@@ -201,8 +204,29 @@ object Brain {
         val t = dao.txn(id) ?: return
         if (t.categoryId != null && t.status != "needs_review")
             withModel(ctx) { it.unlearn(t.merchant, t.amountCents, LocalDate.parse(t.date), t.categoryId) }
+        // a part goes back into the original (un-split); deleting an original takes its parts with it
+        t.splitOf?.let { o -> dao.txn(o)?.let { dao.update(it.copy(amountCents = it.amountCents + t.amountCents)) } }
+        for (p in dao.parts(t.id)) delete(ctx, p.id, fromSheet)
         dao.delete(t); cancel(ctx, id); refreshReview(ctx)
         if (!fromSheet) Sheets.request(ctx)
+    }
+
+    /**
+     * Split a purchase across categories: it keeps `keep` and what isn't split off; each part becomes its own purchase
+     * (its own sheet row), linked to it. Parts must leave the original something.
+     */
+    suspend fun split(ctx: Context, id: Long, keep: Choice, parts: List<Pair<Choice, Long>>) {
+        val dao = AppDb.get(ctx).dao()
+        val t = dao.txn(id) ?: return
+        val total = parts.sumOf { it.second }
+        if (parts.isEmpty() || parts.any { it.second <= 0 } || total >= t.amountCents) return
+        file(ctx, id, keep, cents = t.amountCents - total, budgetMonth = t.budgetMonth)
+        for ((c, cents) in parts) {
+            val pid = dao.insert(t.copy(id = 0, source = "split", amountCents = cents, categoryId = null, funWeek = null, status = "needs_review",
+                sheetHash = null, feedId = null, splitOf = t.id, cardPaidCents = 0, note = listOfNotNull(t.note, "split").joinToString(", "),
+                createdAt = System.currentTimeMillis()))
+            file(ctx, pid, c, budgetMonth = LocalDate.parse(t.date).month())
+        }
     }
 
     // ---------- sheet sync (Sheets.kt): changes made in the spreadsheet, applied without notifications or aliases ----------
@@ -439,7 +463,7 @@ object Brain {
     suspend fun purchasesOnTheirWay(ctx: Context, month: String, today: LocalDate = LocalDate.now()): Long {
         val dao = AppDb.get(ctx).dao()
         return (dao.monthList(month) + dao.unfiledBankList(month)).filter { t ->
-            t.feedId == null && !isCard(t) && bankPart(t) > 0 && !LocalDate.parse(t.date).isBefore(today.minusDays(3))
+            t.feedId == null && t.splitOf == null && !isCard(t) && bankPart(t) > 0 && !LocalDate.parse(t.date).isBefore(today.minusDays(3))
         }.sumOf(::bankPart)
     }
 

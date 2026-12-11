@@ -68,6 +68,9 @@ class DebugEdits : BroadcastReceiver() {
                 val cents = i.getLongExtra("cents", -1).takeIf { it > 0 } ?: return "missing cents"
                 val date = LocalDate.parse(i.getStringExtra("date") ?: return "missing date")
                 val cat = i.getStringExtra("category") ?: return "missing category"
+                // --es category inbox: leave it in Sort, uncategorized (a test purchase to file or split by hand)
+                if (cat == "inbox") return Brain.ingest(ctx, merchant, cents, date, i.getStringExtra("account"), merchant, "manual", autoFile = false)
+                    ?.let { "added #$it to Sort" } ?: "not added (app not set up)"
                 if (Brain.categories(ctx).none { it.id == cat }) return "no category $cat"
                 val id = Brain.ingest(ctx, merchant, cents, date, i.getStringExtra("account"), merchant, "manual", autoFile = false)
                     ?: return "not added (app not set up)"

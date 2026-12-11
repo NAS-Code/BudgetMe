@@ -156,7 +156,8 @@ const val TIP_LIMIT = 1.35  // a settled amount up to 35% over the alert is the 
  * (older history is already in the app or the sheet), and so are credit card refunds (Chase sends no alert for them).
  * ponytail: money into the bank account (refunds, deposits) is left to the alerts and What's different.
  */
-fun planFeed(feed: List<FeedTxn>, txns: List<Txn>, addFrom: LocalDate): FeedPlan {
+fun planFeed(feed: List<FeedTxn>, all: List<Txn>, addFrom: LocalDate): FeedPlan {
+    val txns = wholeCharges(all)  // a split purchase matches its bank charge at its whole amount; settle gives the original the rest
     val byFeed = txns.filter { it.feedId != null }.associateBy { it.feedId }
     val open = txns.filter { it.feedId == null && it.status !in setOf("deposit", "deposit_filed") }.toMutableList()
     val settle = mutableListOf<Pair<Txn, FeedTxn>>(); val add = mutableListOf<FeedTxn>(); val transfers = mutableListOf<FeedTxn>()
@@ -390,6 +391,9 @@ object BankSync {
             val plan = planFeed(item.txns, dao.txnsSince(since.minusDays(3).toString()), addFrom(ctx, item.id))
             for ((t, f) in plan.settle) {
                 if (t.amountCents != f.cents || t.merchant in PLACEHOLDER_MERCHANTS) {
+                    // t is the whole charge; a split original keeps the bank's amount minus its parts
+                    val f = f.copy(cents = f.cents - dao.parts(t.id).sumOf { it.amountCents })
+                    val t = dao.txn(t.id) ?: continue
                     val merchant = if (t.merchant in PLACEHOLDER_MERCHANTS) f.merchant else t.merchant
                     // Filed: refile at the new amount so the model unlearns the old one; otherwise just correct it.
                     if (t.categoryId != null && t.status != "needs_review")

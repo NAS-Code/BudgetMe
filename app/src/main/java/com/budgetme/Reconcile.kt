@@ -73,10 +73,12 @@ fun reconcile(month: YearMonth, bankNow: Long, feed: List<FeedTxn>, b: Balance, 
     fun take(f: FeedTxn) = unused.remove(f)
 
     // --- purchases paid straight from the bank (alerts, the bank feed, Venmo from the bank, typed in) ---
-    val direct = (filed + unfiled).filter { !isCard(it) && bankPart(it) != 0L }
+    // a split purchase is one bank charge: the original carries its parts' amounts, the parts aren't matched on their own
+    val partsBank = splitSums(filed + unfiled, ::bankPart)
+    val direct = (filed + unfiled).filter { it.splitOf == null && !isCard(it) && bankPart(it) + (partsBank[it.id] ?: 0L) != 0L }
     // an item counted in this month whose bank date is last month: the bank's starting balance already has it
     for (t in direct.sortedBy { it.feedId == null }) {
-        val cents = bankPart(t)
+        val cents = bankPart(t) + (partsBank[t.id] ?: 0L)
         val f = unused.firstOrNull { it.id == t.feedId }
             ?: unused.filter { it.cents == cents && within(it.date, t.date) && (it.account == t.account || t.account == "Venmo" || t.account == null) }
                 .minByOrNull { (if (nameFits(t.merchant, it.merchant)) 0 else 10) + abs(ChronoUnit.DAYS.between(it.date, LocalDate.parse(t.date))) }
