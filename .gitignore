@@ -16,3 +16,5 @@ engine/backtest_results.csv
 engine/llm_backtest_*.csv
 # Unredacted notes (docs/ has the public versions)
 private/
+# Firebase config for push (kept out of the public repo)
+app/google-services.json

@@ -14,27 +14,39 @@
 //   POST   /transactions        { start, end } -> same shape as /sync, every transaction dated start..end in `added`
 //                                (the phone's "what's different" check; the sync cursors aren't touched)
 //
+//   POST   /push-token          { token } -> { devices, webhooks }   register this phone for push; points the user's banks'
+//                                Plaid webhooks here (push.js)
+//   POST   /plaid-webhook       (from Plaid, no Google sign-in: Plaid's signature is checked) -> pushes "sync now"
 //   POST   /categorize          { prompt, purchase } -> { merchant_type, ranking, reason }   Claude's guess for a new
 //                                merchant (categorize.js: fixed prompt, per-user daily cap, the server's Anthropic key)
 //
-// ponytail: no webhooks yet (the phone syncs every 15 min and after alerts); KV is fine for one row per user.
+// The phone also syncs every 15 min and after alerts, so a missed push only delays an update. KV is fine for one row per user.
 
 import { categorize } from "./categorize.js";
 import { allow } from "./ratelimit.js";
+import { verifyPlaidWebhook, handlePlaidWebhook, registerDevice } from "./push.js";
 
 const PLAID = { sandbox: "https://sandbox.plaid.com", production: "https://production.plaid.com" };
 
 export default {
   async fetch(req, env) {
     try {
+      const hook = new URL(req.url).origin + "/plaid-webhook";  // derived, so the address isn't written in the code
+      if (req.method === "POST" && new URL(req.url).pathname === "/plaid-webhook") {
+        const raw = await req.text();
+        const body = await verifyPlaidWebhook(req.headers.get("Plaid-Verification"), raw,
+          kid => plaid(env, "/webhook_verification_key/get", { key_id: kid }).then(r => r.key));
+        return json(await handlePlaidWebhook(env, body));
+      }
       const user = await signedIn(req, env);
       if (!user) return json({ error: "sign in with Google" }, 401);
       const url = new URL(req.url), path = url.pathname, m = req.method;
       // a paid Plaid plan charges by the call: limit how often each user can reach it (ratelimit.js)
       const wait = m === "POST" ? await allow(env, user, path) : null;
       if (wait) return json({ error: wait }, 429);
-      if (m === "POST" && path === "/link-token") return json(await linkToken(env, user, (await req.json().catch(() => ({}))).days));
-      if (m === "POST" && path === "/items") return json(await addItem(env, user, await req.json()));
+      if (m === "POST" && path === "/link-token") return json(await linkToken(env, user, (await req.json().catch(() => ({}))).days, hook));
+      if (m === "POST" && path === "/items") return json(await addItem(env, user, await req.json(), hook));
+      if (m === "POST" && path === "/push-token") return json(await pushToken(env, user, (await req.json()).token, hook));
       if (m === "GET" && path === "/items") return json((await load(env, user)).map(({ id, institution }) => ({ id, institution })));
       if (m === "DELETE" && path.startsWith("/items/")) return json(await removeItem(env, user, path.slice(7)));
       if (m === "POST" && path === "/sync") return json(await sync(env, user, (await req.json()).cursors ?? {}));
@@ -74,19 +86,36 @@ async function plaid(env, path, body) {
   return data;
 }
 
-const linkToken = async (env, user, days) => ({
+const linkToken = async (env, user, days, hook) => ({
   link_token: (await plaid(env, "/link/token/create", {
     client_name: "BudgetMe", language: "en", country_codes: ["US"], user: { client_user_id: user },
     products: ["transactions"], transactions: { days_requested: Math.min(Math.max(Number(days) || 30, 30), 180) }, android_package_name: env.ANDROID_PACKAGE,
+    webhook: hook,
   })).link_token,
 });
 
-async function addItem(env, user, { public_token, institution }) {
+async function addItem(env, user, { public_token, institution }, hook) {
   const { access_token, item_id } = await plaid(env, "/item/public_token/exchange", { public_token });
   const items = (await load(env, user)).filter(i => i.id !== item_id);
   items.push({ id: item_id, institution: institution ?? "Bank", token: access_token });
   await save(env, user, items);
+  await env.USERS.put("item:" + item_id, user);   // whose bank, for webhooks
+  await env.USERS.put("hook:" + item_id, hook);   // the link token already set this webhook
   return { id: item_id };
+}
+
+// Register a phone for push, and make sure each of the user's banks sends its Plaid webhooks here (banks connected
+// before webhooks existed, or after the address changed). Called by the phone when its push token is new.
+async function pushToken(env, user, token, hook) {
+  const items = await load(env, user);
+  const r = await registerDevice(env, user, token, items.map(i => i.id));
+  let webhooks = 0;
+  for (const i of items) {
+    if ((await env.USERS.get("hook:" + i.id)) === hook) continue;
+    await plaid(env, "/item/webhook/update", { access_token: i.token, webhook: hook });
+    await env.USERS.put("hook:" + i.id, hook); webhooks++;
+  }
+  return { ...r, webhooks };
 }
 
 async function removeItem(env, user, id) {

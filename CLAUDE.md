@@ -52,6 +52,7 @@ app/src/main/java/com/budgetme/ Android app (Kotlin, Compose, Room)
   BudgetUi.kt balance card, Income/Monthly lines, card payment and bank check dialogs
   Sheets.kt   two-way Google Sheets sync: tracker-layout parser, reconcile plan (pure, tested), Sheets API + sign-in, WorkManager
   Llm.kt      new merchants: prompt data (promptInputs, purchaseInput) for the backend's /categorize, reply parser
+  Push.kt     Firebase push: registers the phone, "sync now" starts a bank sync (needs app/google-services.json, gitignored)
   BankSync.kt Plaid bank sync: backend calls, feed parsing + matching (planFeed, pure, tested), Plaid Link, WorkManager
   Guide.kt    guided setup: bank step + pay detection (detectIncome), allocate() (bills -> goals -> income-scaled budgets), screens; goals in prefs
   Ui.kt       Setup (walkthrough steps, light/strict, bank apps), Inbox, Month, Categories, Settings
@@ -62,7 +63,8 @@ app/src/main/java/com/budgetme/ Android app (Kotlin, Compose, Room)
   Trends.kt   monthly spending bar chart per category (monthlyTotals, pure)
 app/src/test/                   EngineGoldenTest (replays the back-test), AlertParseTest, GuideTest, LlmTest, SheetsTest, BudgetTest, FeedTest
 backend/                        Cloudflare Worker: holds Plaid's secret + users' encrypted Plaid tokens, never transactions;
-                                categorize.js = the Claude proxy (server's key, fixed prompt, per-user cap). Tests: npm test
+                                categorize.js = the Claude proxy (server's key, fixed prompt, per-user cap);
+                                push.js = Plaid webhooks (signature checked) -> Firebase "sync now". Tests: npm test
 ```
 
 ## Commands

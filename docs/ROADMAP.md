@@ -44,7 +44,9 @@
    prompt is refused), calls Claude Haiku 5.5 at low effort with a JSON output format, and caps each user at 200 calls a
    day (`LLM_DAILY_LIMIT`). Nothing is stored or logged. Users no longer bring an API key.
 5. **Bank sync (Plaid)**: built and working against Plaid's test banks (see "Bank sync" below). Next: real Chase and
-   Wells Fargo once Plaid approves the Trial; Plaid webhooks -> FCM push (phase 2); refunds and deposits from the feed.
+   Wells Fargo once Plaid approves the Trial; refunds and deposits from the feed.
+   **Push (built 2026-12-15):** Plaid webhook -> `backend/push.js` (Plaid's signature checked) -> Firebase data message
+   "sync now" -> the app syncs at once (`Push.kt`). No financial data in the push; the 15-minute sync stays as the safety net.
 6. **Fixed bill matching** before prediction.
 7. **Side-by-side month**: run the app alongside the spreadsheet for one month, compare totals, then
    retire the spreadsheet as the source of truth (the sheet sync stays; Nick likes the sheet).
@@ -98,8 +100,9 @@ sources instead, merged by the same matching as the bank sync (one purchase seen
 - **Test first, no code:** on an iPhone, make a Message automation (sender = Chase's alert number, Run Immediately)
   whose action is Show Notification with Shortcut Input. If the notification shows the alert text, the text path
   works. Not confirmed in Apple's docs; locked-phone behavior is also unconfirmed. If it fails, Wallet + Plaid.
-- **Needs:** the same backend plus Plaid webhooks -> APNs push (iOS background refresh runs when iOS decides, so the
-  phone can't poll), a Mac with Xcode, Apple Developer account ($99/yr).
+- **Needs:** the same backend (webhooks and Firebase push are built; Firebase reaches iPhones through APNs once an Apple
+  key is added; iOS throttles silent pushes, so send a visible "which category?" one; the
+  phone can't poll, since iOS decides when background refresh runs), a Mac with Xcode, Apple Developer account ($99/yr).
 - **Port:** engine, alert parsers (bank texts are usually worded like the push alerts), sheet sync and LLM tier.
   Consider Kotlin Multiplatform to share them instead of rewriting in Swift; SwiftUI screens either way.
 - **Rejected:** Teller (API withdrawn mid-2026), storing bank logins to scrape (MFA breaks it, banks block it, can

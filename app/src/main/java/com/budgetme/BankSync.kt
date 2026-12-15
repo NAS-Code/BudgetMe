@@ -350,6 +350,7 @@ object BankSync {
 
     private suspend fun syncOnce(ctx: Context): String {
         if (backend(ctx).isBlank()) return "Backend not set up"
+        Push.ensure(ctx)  // the backend knows where to send "sync now" (no-op once registered)
         val dao = AppDb.get(ctx).dao()
         val now = java.time.LocalTime.now().withNano(0)
         val items = try {

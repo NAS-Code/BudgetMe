@@ -84,6 +84,9 @@ class DebugEdits : BroadcastReceiver() {
                 "added #$id"
             }
             "sync" -> BankSync.sync(ctx)
+            "pushreg" -> {  // register this phone for push again (Push.kt), e.g. to have the backend re-set webhooks
+                Brain.secrets(ctx).edit().remove("push_registered").apply(); Push.ensure(ctx); "registering"
+            }
             "llm" -> {
                 val merchant = i.getStringExtra("merchant") ?: return "missing merchant"
                 val r = Llm.classify(ctx, promptInputs(Brain.categories(ctx), dao.filed()),
