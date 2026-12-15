@@ -2,6 +2,9 @@ name = "budgetme-backend"
 main = "worker.js"
 compatibility_date = "2026-10-01"
 
+[triggers]
+crons = ["*/5 * * * *"]         # test2.js (scheduled bank checks); does nothing unless the test is on
+
 [vars]
 PLAID_ENV = "production"       # sandbox (test banks) | production (real banks, after Plaid approves the Trial)
 ANDROID_PACKAGE = "com.budgetme"

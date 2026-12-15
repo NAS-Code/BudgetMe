@@ -25,6 +25,7 @@
 import { categorize } from "./categorize.js";
 import { allow } from "./ratelimit.js";
 import { verifyPlaidWebhook, handlePlaidWebhook, registerDevice } from "./push.js";
+import { runTest2 } from "./test2.js";
 
 const PLAID = { sandbox: "https://sandbox.plaid.com", production: "https://production.plaid.com" };
 
@@ -58,6 +59,7 @@ export default {
       return json({ error: e.message, code: e.code }, e.status ?? 500);
     }
   },
+  async scheduled(event, env) { await runTest2(env, load, plaid, event.scheduledTime); },  // off unless started (test2.js)
 };
 
 // ---------- sign-in ----------

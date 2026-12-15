@@ -64,7 +64,8 @@ app/src/main/java/com/budgetme/ Android app (Kotlin, Compose, Room)
 app/src/test/                   EngineGoldenTest (replays the back-test), AlertParseTest, GuideTest, LlmTest, SheetsTest, BudgetTest, FeedTest
 backend/                        Cloudflare Worker: holds Plaid's secret + users' encrypted Plaid tokens, never transactions;
                                 categorize.js = the Claude proxy (server's key, fixed prompt, per-user cap);
-                                push.js = Plaid webhooks (signature checked) -> Firebase "sync now". Tests: npm test
+                                push.js = Plaid webhooks (signature checked) -> Firebase "sync now";
+                                test2.js = scheduled bank checks on a cron (temporary experiment, see ROADMAP). Tests: npm test
 ```
 
 ## Commands
