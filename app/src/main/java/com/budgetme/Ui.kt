@@ -450,10 +450,19 @@ fun TxnDialog(id: Long, cats: List<Category>, onDone: () -> Unit) {
                 OutlinedTextField(note, { note = it }, label = { Text("Note") }, singleLine = true)
                 if (isCard(txn)) {
                     var paid by remember(txn.id) { mutableStateOf(txn.cardPaid) }
+                    var asking by remember(txn.id) { mutableStateOf<Boolean?>(null) }  // the value waiting for a yes
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(paid, { on -> paid = on; Brain.scope.launch { Brain.setCardPaid(ctx, listOf(txn.id), on) } })
+                        // asks first: a stray tap moved money out of the balance once (two identical charges side by side)
+                        Checkbox(paid, { on -> asking = on })
                         Text("Card paid off (counts toward the Wells Fargo balance)")
                     }
+                    asking?.let { on -> AlertDialog(onDismissRequest = { asking = null },
+                        title = { Text(if (on) "Mark ${amountText(txn.amountCents)} as paid off?" else "Mark ${amountText(txn.amountCents)} as not paid off?") },
+                        text = { Text(if (on) "It then counts as money that left Wells Fargo. Recording a card payment usually does this for you; " +
+                            "only mark it by hand if that payment is already in the bank." else "It then counts as still on the card, not out of Wells Fargo yet.") },
+                        confirmButton = { TextButton(onClick = { paid = on; asking = null; Brain.scope.launch { Brain.setCardPaid(ctx, listOf(txn.id), on) } }) {
+                            Text(if (on) "Paid off" else "Not paid off") } },
+                        dismissButton = { TextButton(onClick = { asking = null }) { Text("Cancel") } }) }
                 }
                 MonthDropdown(month, YearMonth.from(date).let { d -> listOf(d.minusMonths(1), d, d.plusMonths(1)).map { it.toString() } + txn.budgetMonth }) {
                     month = it; monthPicked = true

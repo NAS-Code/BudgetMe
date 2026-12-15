@@ -53,6 +53,12 @@ class DebugEdits : BroadcastReceiver() {
                     "#$id ${t.amountCents} -> $cents"
                 }
             }
+            "cardpaid" -> {  // a card charge paid off or not (--el id <txn> --el expect <cents> --ez paid true|false), like its checkbox
+                val t = dao.txn(i.getLongExtra("id", -1)) ?: return "no purchase"
+                if (t.amountCents != i.getLongExtra("expect", Long.MIN_VALUE)) return "#${t.id} is ${t.amountCents}: unchanged"
+                val paid = i.getBooleanExtra("paid", false)
+                Brain.setCardPaid(ctx, listOf(t.id), paid); "#${t.id} ${t.merchant} paid off: $paid"
+            }
             "delline" -> {  // delete a Plan line (--el id <line> --el expect <actual cents>), the way Plan's Delete does
                 val l = dao.line(i.getLongExtra("id", -1)) ?: return "no line"
                 if (l.actualCents != i.getLongExtra("expect", Long.MIN_VALUE)) return "${l.name} is ${l.actualCents}: unchanged"
