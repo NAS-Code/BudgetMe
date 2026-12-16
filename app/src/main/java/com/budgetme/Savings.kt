@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 // Saving for: buckets of money that stay in the checking account but are spoken for (a TV, a ring), over as many months
-// as it takes. Money goes in through a Monthly line "Save: <name>": it counts against Total Surplus and the BudgetMe
+// as it takes. Money goes in through a Monthly line "Save: <name>": it counts against Total Surplus and the Whatfor
 // balance like a savings fund, but never leaves the bank, so the bank check knows how much is set aside. "Bought it"
 // pays the purchase from the bucket: it's in no category, the surplus or the balance (that money came out when it was
 // saved). What's left over comes back as income ("Left over from TV"); anything over is a Monthly line ("Over savings: TV").
@@ -56,7 +56,7 @@ fun settleLine(bucket: String, saved: Long, price: Long, month: String, sort: In
 }
 
 /**
- * For checking a month against the bank. setAside: what open buckets hold as of the month (the bank has it, BudgetMe
+ * For checking a month against the bank. setAside: what open buckets hold as of the month (the bank has it, Whatfor
  * doesn't). before: what was put in before the month, for open buckets and ones bought this month (it's in the carry-over,
  * not the bank's starting balance). buys: this month's purchases paid from savings. names: open buckets with money.
  */

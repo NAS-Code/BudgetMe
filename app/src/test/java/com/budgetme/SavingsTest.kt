@@ -18,7 +18,7 @@ class SavingsTest {
     private val novSave = line(5, "2026-11", "fixed", "Save: TV", 10000)
     private fun bank(id: String, cents: Long, date: String, raw: String) = FeedTxn(id, BANK_ACCOUNT, cents, LocalDate.parse(date), cleanMerchant(raw), raw, false, null)
     private val usual = listOf(bank("p1", -200000, "2026-11-01", "ACME CORP PAYROLL"), bank("r1", 150000, "2026-11-02", "OAK PROPERTY MGMT"))
-    // October's $200 stayed in the bank: the bank started November $200 above BudgetMe's carry-over
+    // October's $200 stayed in the bank: the bank started November $200 above Whatfor's carry-over
     private val bankStart = 100000L + 20000
 
     private fun check(feed: List<FeedTxn>, lines: List<Line>, sv: SavingsState): Reconciliation {
@@ -45,7 +45,7 @@ class SavingsTest {
         assertEquals("TV", bucketName(stopped))
     }
 
-    @Test fun savingIsInTheBankButNotInBudgetMe() {
+    @Test fun savingIsInTheBankButNotInWhatfor() {
         val sv = savingsState(listOf(Bucket("TV", 30000)), listOf(octSave, novSave), emptyList(), "2026-11")
         assertEquals(SavingsState(30000, 20000, emptyList(), listOf("TV")), sv)
         val r = check(usual, listOf(carry, pay, rent, novSave), sv)

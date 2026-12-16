@@ -924,7 +924,7 @@ fun SettingsScreen(onCategories: () -> Unit = {}) {
         if (goals.isNotEmpty()) SettingsSection("Goals", "${goals.size} · ${money(goals.sumOf { it.monthlyCents })} a month") { GoalsSummary(goals) }
 
         SettingsSection("New merchants (Claude)", if (BankSync.backend(ctx).isNotBlank()) "On" else "Needs Bank sync") {
-            Text("Merchants the app has never seen are identified by Claude through BudgetMe's server, the same one the bank sync " +
+            Text("Merchants the app has never seen are identified by Claude through Whatfor's server, the same one the bank sync " +
                 "uses (signed in with Google). Only the merchant, amount, date, account and payment note are sent, plus your category " +
                 "descriptions and example merchant names; the server keeps none of it. Claude's guesses are never filed without you.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -965,7 +965,7 @@ fun SettingsScreen(onCategories: () -> Unit = {}) {
         SettingsSection("Switching phones", "Backup and new-phone checklist") {
             Text("Purchases, categories and settings back up to your Google account about once a day (Android Settings > " +
                 "Google > Backup; tap \"Back up now\" on the old phone before you switch). Restore that backup when you set up the " +
-                "new phone, then install BudgetMe from the same computer (docs/SWITCHING_PHONES.md) and it comes back with your data. " +
+                "new phone, then install Whatfor from the same computer (docs/SWITCHING_PHONES.md) and it comes back with your data. " +
                 "Your Google Sheet is a second copy either way.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("On the new phone:", style = MaterialTheme.typography.labelLarge)
@@ -1021,10 +1021,10 @@ fun TurnOnChecklist(banks: Set<String>, sheetDone: Boolean?) {
         listening = ctx.packageName in NotificationManagerCompat.getEnabledListenerPackages(ctx)
         notifs = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
     }
-    Check(notifs, "Notifications allowed, so BudgetMe can ask you about each purchase", "Allow notifications" to {
+    Check(notifs, "Notifications allowed, so Whatfor can ask you about each purchase", "Allow notifications" to {
         ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
     })
-    Check(listening, "Notification access on, so BudgetMe can read your bank alerts", "Turn on notification access" to {
+    Check(listening, "Notification access on, so Whatfor can read your bank alerts", "Turn on notification access" to {
         ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     })
     // Android won't show another app's settings, so a bank is ticked once a notification from it has actually arrived.
@@ -1100,10 +1100,10 @@ fun SetupScreen(onDone: () -> Unit) {
     if (saved) return Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp).systemBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Turn these on", style = MaterialTheme.typography.headlineSmall)
-        Text("BudgetMe works from your bank's purchase alerts, so a few switches outside the app need to be on. " +
+        Text("Whatfor works from your bank's purchase alerts, so a few switches outside the app need to be on. " +
             "Each one opens the right place; come back here when it's done.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         TurnOnChecklist(banks, sheetDone = null)
-        Button(modifier = Modifier.padding(top = 8.dp), onClick = onDone) { Text("Start using BudgetMe") }
+        Button(modifier = Modifier.padding(top = 8.dp), onClick = onDone) { Text("Start using Whatfor") }
         Text("This list is also in Settings > Switching phones.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Test builds only: wipe this install's data to walk through setup again (Android closes the app; reopen it).
@@ -1146,7 +1146,7 @@ fun SetupScreen(onDone: () -> Unit) {
             "Goals" -> GoalsStep(g, catalog)
             "Budget" -> BudgetStep(g, catalog)
             else -> {
-                Text(if (hasCategories) "Set up BudgetMe" else "Purchase alerts", style = MaterialTheme.typography.headlineSmall)
+                Text(if (hasCategories) "Set up Whatfor" else "Purchase alerts", style = MaterialTheme.typography.headlineSmall)
                 Text("Every purchase gets filed into your own categories, as it happens. Everything stays on this phone.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("How much should it ask?", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))

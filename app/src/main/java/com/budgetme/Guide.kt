@@ -361,7 +361,7 @@ fun BankStep(g: GuideState) {
     }
     val connect = rememberBankConnect({ status = it }, SETUP_HISTORY_DAYS) { banks = BankSync.banks(ctx); read() }
 
-    StepHead("Connect your bank", "BudgetMe reads your bank's transactions (read-only, through Plaid) to catch purchases that send no alert, " +
+    StepHead("Connect your bank", "Whatfor reads your bank's transactions (read-only, through Plaid) to catch purchases that send no alert, " +
         "and to fill in your pay for this setup. Optional: you can skip this and type it in.")
     if (askBackend) OutlinedTextField(backend, { backend = it; BankSync.setBackend(ctx, it) }, label = { Text("Backend URL") },
         singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -415,7 +415,7 @@ fun BillsStep(g: GuideState, c: GuideCatalog) {
 
 @Composable
 fun SpendingStep(g: GuideState, c: GuideCatalog) {
-    StepHead("How you spend", "Your answers pick your categories and describe them the way you use them, which is how BudgetMe guesses where each purchase goes.")
+    StepHead("How you spend", "Your answers pick your categories and describe them the way you use them, which is how Whatfor guesses where each purchase goes.")
     for (q in c.questions) {
         Text(q.text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
         val picked = g.answers[q.id].orEmpty()

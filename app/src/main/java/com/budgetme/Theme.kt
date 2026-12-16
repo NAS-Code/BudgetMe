@@ -9,7 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 
-// Fixed BudgetMe green (wallpaper colors came out grey). Tones follow Material 3's tonal palette for #2E7D5B.
+// Fixed Whatfor green (wallpaper colors came out grey). Tones follow Material 3's tonal palette for #2E7D5B.
 private val Light = lightColorScheme(
     primary = Color(0xFF2E7D5B), onPrimary = Color.White, primaryContainer = Color(0xFFB4F1D0), onPrimaryContainer = Color(0xFF002114),
     secondary = Color(0xFF4D6357), onSecondary = Color.White, secondaryContainer = Color(0xFFCFE9D8), onSecondaryContainer = Color(0xFF0A1F15),

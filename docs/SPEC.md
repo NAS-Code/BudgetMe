@@ -1,4 +1,4 @@
-# Budget Categorizer: Product Spec
+# Whatfor: Product Spec
 
 ## 1. Problem
 
@@ -204,7 +204,7 @@ Seed Transaction/MerchantStat from `data/labeled_transactions.csv` (kind = varia
   beyond the example merchant names in the system prompt.
 - `data/` is gitignored. Never commit it to a public repository.
 - **App lock** (Settings > Privacy, off by default; `Lock.kt`): opening the app (also right after swiping it away), or
-  returning to it after a minute, asks for the phone's own fingerprint, face or PIN. No BudgetMe password, so nothing to store or reset. It guards the screen, not the
+  returning to it after a minute, asks for the phone's own fingerprint, face or PIN. No Whatfor password, so nothing to store or reset. It guards the screen, not the
   data: capture, syncs and notification buttons keep working, and the widget still shows its budget. Any new screen
   (activity) goes inside `LockGate`.
 - **Hide details in notifications** (same place): no amounts, merchants, bill or income names. Any new notification

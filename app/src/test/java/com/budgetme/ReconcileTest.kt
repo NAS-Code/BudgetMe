@@ -79,7 +79,7 @@ class ReconcileTest {
         // $300.00 paid on Nov 4: $120.00 of October charges (counted in October) and $180.00 of November ones
         val feed = usual + bank("c1", 30000, "2026-11-04", "CHASE CREDIT CRD EPAY 261103", pending = true)
         val novCharges = buy(10, 18000, "2026-11-01", account = CARD_ACCOUNT, merchant = "Birch Books", paid = true)
-        // the bank still had the $120 on Nov 1; BudgetMe's October already spent it, so the carry-over is $120 lower
+        // the bank still had the $120 on Nov 1; Whatfor's October already spent it, so the carry-over is $120 lower
         val r = run(100000 + 12000, feed, listOf(novCharges))
         assertEquals(0L, r.gap); assertEquals(0L, r.betweenMonths); assertEquals(emptyList<Diff>(), r.items)
         assertTrue(r.diffs.any { it.kind == DiffKind.CARD_TIMING && it.cents == -12000L })
@@ -125,7 +125,7 @@ class ReconcileTest {
 
     @Test fun endOfMonthPaycheckCountedTowardThisMonth() {  // paid Oct 30, filed as November's paycheck
         val early = listOf(bank("p1", -200000, "2026-10-30", "ACME CORP PAYROLL"), usual[1])
-        // the bank's Nov 1 balance already had the paycheck; BudgetMe's carry-over didn't (it counts it in November)
+        // the bank's Nov 1 balance already had the paycheck; Whatfor's carry-over didn't (it counts it in November)
         val r = run(100000 + 200000, early, emptyList())
         assertEquals(0L, r.gap); assertEquals(0L, r.betweenMonths); assertEquals(emptyList<Diff>(), r.items)
         assertTrue(r.diffs.any { it.kind == DiffKind.OTHER_MONTH && it.line == pay })

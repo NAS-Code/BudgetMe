@@ -80,7 +80,7 @@ object Widgets {
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         setOnClickPendingIntent(R.id.w_title, pick)
         if (d == null) {
-            setTextViewText(R.id.w_title, "BudgetMe")
+            setTextViewText(R.id.w_title, "Whatfor")
             setTextViewText(R.id.w_amount, "—")
             setTextViewText(R.id.w_sub, "Give a category a budget to show it here")
             return@apply

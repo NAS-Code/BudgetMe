@@ -450,13 +450,13 @@ object Brain {
                          val onItsWay: Long = 0, val holds: Long = 0, val nextMonth: Long = 0, val saved: Long = 0,
                          val savedFor: List<String> = emptyList()) {
         /**
-         * holds: merchants' temporary charges the bank is holding, which BudgetMe doesn't count; they clear by themselves.
+         * holds: merchants' temporary charges the bank is holding, which Whatfor doesn't count; they clear by themselves.
          * nextMonth: what the bank already has from this month that counts toward next month (an end-of-month paycheck).
          */
-        val off get() = bankCents - appCents - onItsWay + holds - nextMonth - saved  // saved: in the bank, set aside in BudgetMe
+        val off get() = bankCents - appCents - onItsWay + holds - nextMonth - saved  // saved: in the bank, set aside in Whatfor
     }
 
-    /** Purchases paid from savings but still on the card: BudgetMe counted them when they were saved, the bank hasn't paid yet. */
+    /** Purchases paid from savings but still on the card: Whatfor counted them when they were saved, the bank hasn't paid yet. */
     suspend fun savedBuysOnCard(ctx: Context) = AppDb.get(ctx).dao().unpaidCardList().filter { it.status == "saved_buy" }.sumOf(::cardPart)
 
     /** Bank purchases from the last 3 days the bank feed hasn't shown yet (typed in, a Venmo alert): counted by the app, not yet by the bank. */

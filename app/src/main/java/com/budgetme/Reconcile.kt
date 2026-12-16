@@ -19,10 +19,10 @@ enum class DiffKind {
     BANK_ONLY,    // in the bank, not in the app
     APP_ONLY,     // in the app, not in the bank
     AMOUNT,       // in both, different amounts
-    HOLD,         // a merchant's temporary charge the bank is holding; BudgetMe doesn't count it, and it clears by itself
+    HOLD,         // a merchant's temporary charge the bank is holding; Whatfor doesn't count it, and it clears by itself
     ON_ITS_WAY,   // counted by the app, not by the bank yet: a recorded card payment it hasn't taken, a purchase from the last 3 days
     NEXT_MONTH,   // in the bank this month, counted toward next month (an end-of-month paycheck): no fix needed
-    SAVED,        // set aside in a Saving-for bucket: still in the bank, not in BudgetMe's balance
+    SAVED,        // set aside in a Saving-for bucket: still in the bank, not in Whatfor's balance
     UNEXPLAINED,  // what's left
 }
 
@@ -89,7 +89,7 @@ fun reconcile(month: YearMonth, bankNow: Long, feed: List<FeedTxn>, b: Balance, 
             continue
         }
         take(f)
-        if (f.cents != cents) diffs += Diff(DiffKind.AMOUNT, "${t.merchant}: the bank says ${money(f.cents)}, BudgetMe ${money(cents)}",
+        if (f.cents != cents) diffs += Diff(DiffKind.AMOUNT, "${t.merchant}: the bank says ${money(f.cents)}, Whatfor ${money(cents)}",
             cents - f.cents, f.date, feed = f, txn = t)
         if (f.date.isBefore(first))
             diffs += Diff(DiffKind.OTHER_MONTH, "${t.merchant} (${f.date.format(SHORT)}) counts toward ${monthAbbr(month.toString())}", f.cents, f.date, f, t)
@@ -159,7 +159,7 @@ fun reconcile(month: YearMonth, bankNow: Long, feed: List<FeedTxn>, b: Balance, 
         if (c != null) { take(c); take(r) }
     }
 
-    // a merchant's temporary charge: not counted by BudgetMe, gone once the real charge posts
+    // a merchant's temporary charge: not counted by Whatfor, gone once the real charge posts
     for (f in unused.filter(::isHold).toList()) {
         take(f)
         diffs += Diff(DiffKind.HOLD, "${f.merchant}: ${money(f.cents)} temporary hold", -f.cents, f.date, feed = f)
@@ -179,7 +179,7 @@ fun reconcile(month: YearMonth, bankNow: Long, feed: List<FeedTxn>, b: Balance, 
     }
 
     diffs += Diff(DiffKind.START, "Starting balance for ${monthAbbr(month.toString())}: the bank had ${money(bankStart)}, " +
-        "BudgetMe carried over ${money(b.carryIn)}", bankStart - b.carryIn)
+        "Whatfor carried over ${money(b.carryIn)}", bankStart - b.carryIn)
     val rest = (bankNow - b.total) - diffs.sumOf { it.cents }
     if (rest != 0L) diffs += Diff(DiffKind.UNEXPLAINED, "Not explained by the items above", rest)
     return Reconciliation(bankNow, b.total, bankStart, diffs.filter { it.cents != 0L || it.kind == DiffKind.APP_ONLY })

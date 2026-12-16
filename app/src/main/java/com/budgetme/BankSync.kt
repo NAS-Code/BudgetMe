@@ -421,7 +421,7 @@ object BankSync {
     }
 
     /**
-     * After each sync: if BudgetMe and the bank's live balance disagree by the same amount for an hour (pending charges
+     * After each sync: if Whatfor and the bank's live balance disagree by the same amount for an hour (pending charges
      * settle within that, and a changing gap means things are still arriving), say so once. Cleared when they match.
      */
     private suspend fun watchGap(ctx: Context) {
@@ -436,7 +436,7 @@ object BankSync {
                 nm.createNotificationChannel(android.app.NotificationChannel("balance", "Balance doesn't match the bank",
                     android.app.NotificationManager.IMPORTANCE_DEFAULT))
                 nm.notify(GAP_ID, android.app.Notification.Builder(ctx, "balance").setSmallIcon(R.drawable.ic_notification)
-                    .setContentTitle(if (Lock.hideDetails(ctx)) "BudgetMe doesn't match your bank" else "BudgetMe is ${money(Math.abs(gap))} off from Wells Fargo")
+                    .setContentTitle(if (Lock.hideDetails(ctx)) "Whatfor doesn't match your bank" else "Whatfor is ${money(Math.abs(gap))} off from Wells Fargo")
                     .setContentText("The bank has ${if (gap > 0) "more" else "less"}. Plan > Check bank shows what's different.")
                     .setContentIntent(Brain.openTab(ctx, GAP_ID, 2)).setAutoCancel(true).build())
                 p.edit().putBoolean("gap_told", true).apply()

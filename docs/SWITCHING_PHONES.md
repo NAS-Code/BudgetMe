@@ -1,6 +1,6 @@
 # Switching phones
 
-BudgetMe keeps your data in two places: the app's database (backed up by Android to your Google account)
+Whatfor keeps your data in two places: the app's database (backed up by Android to your Google account)
 and your Google Sheet. The app's Settings > Switching phones has the same checklist, with live checkmarks.
 
 ## What's backed up
@@ -17,12 +17,12 @@ and your Google Sheet. The app's Settings > Switching phones has the same checkl
 1. Open the app once so recent purchases are saved.
 2. Android Settings > Google > Backup > **Back up now**. To check from the computer:
    `adb shell bmgr backupnow com.budgetme` should end with `Success`.
-3. If you use the sheet, open BudgetMe > Settings > Google Sheet > **Sync now**.
+3. If you use the sheet, open Whatfor > Settings > Google Sheet > **Sync now**.
 
 ## On the new phone
 1. During phone setup, sign in with the same Google account and **restore from the old phone's backup**
    (cloud or cable).
-2. BudgetMe isn't from the Play Store, so the phone won't reinstall it. Turn on USB debugging, connect it, and
+2. Whatfor isn't from the Play Store, so the phone won't reinstall it. Turn on USB debugging, connect it, and
    from **the same computer** run:
    ```
    export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
@@ -34,8 +34,8 @@ and your Google Sheet. The app's Settings > Switching phones has the same checkl
    adb shell bmgr list sets                    # find the old phone's token
    adb shell bmgr restore <token> com.budgetme
    ```
-3. Open BudgetMe, tap the notification-access card on the Inbox (or Settings > Notification access settings)
-   and allow BudgetMe.
+3. Open Whatfor, tap the notification-access card on the Inbox (or Settings > Notification access settings)
+   and allow Whatfor.
 4. Turn on purchase alerts (lowest threshold, push notifications) in the Chase, Wells Fargo and Venmo apps.
 5. Settings > Google Sheet: check the link is there, tap **Connect Google account** if it says so, then **Preview**.
 6. Settings > New merchants: paste the Anthropic API key again (skip if you did a phone-to-phone transfer).

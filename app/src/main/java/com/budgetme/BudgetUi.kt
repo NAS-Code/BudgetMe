@@ -47,17 +47,17 @@ private fun signed(c: Long) = (if (c < 0) "−" else "+") + money(Math.abs(c))
 fun BalanceCard(b: Balance?, unpaidCard: Long, isCurrent: Boolean, onPay: () -> Unit, onCheck: () -> Unit, bank: Brain.BankCheck? = null) {
     var details by rememberSaveable { mutableStateOf(false) }
     // Without a spreadsheet nothing else defines the balance, so the bank's own (from the last bank sync, under 6 hours
-    // old) is the headline and BudgetMe's count is only shown when it differs. With the sheet, its N14 is the headline.
+    // old) is the headline and Whatfor's count is only shown when it differs. With the sheet, its N14 is the headline.
     val ctx = LocalContext.current
     val bankFirst = bank?.live == true && !Sheets.isOn(ctx) && System.currentTimeMillis() - bank.at < 6 * 3_600_000L
     Card(Modifier.fillMaxWidth().padding(vertical = 8.dp), shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.padding(16.dp)) {
-            // BudgetMe's balance and the bank's, as two tiles (the mockup): they differ while the bank holds money counted
+            // Whatfor's balance and the bank's, as two tiles (the mockup): they differ while the bank holds money counted
             // toward next month (an early paycheck) or set aside in Saving for
             if (b != null && bank != null && !bankFirst) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val monthName = bank.asOf.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.US)
                 val differs = (bank.live && bank.nextMonth != 0L) || bank.saved != 0L
-                for ((label, cents, sub) in listOf(Triple(if (bank.saved != 0L) "After savings" else if (differs) "$monthName balance" else "BudgetMe", b.total, null),
+                for ((label, cents, sub) in listOf(Triple(if (bank.saved != 0L) "After savings" else if (differs) "$monthName balance" else "Whatfor", b.total, null),
                     Triple("Wells Fargo", bank.bankCents, if (bank.off == 0L) "Matches" else "Off by ${money(Math.abs(bank.off))}")))
                     Surface(Modifier.weight(1f), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                         Column(Modifier.padding(14.dp)) {
@@ -74,8 +74,8 @@ fun BalanceCard(b: Balance?, unpaidCard: Long, isCurrent: Boolean, onPay: () -> 
             }
             if (bankFirst) bank!!.let { k ->
                 val diff = k.off
-                Text(if (diff == 0L) "✓ From Wells Fargo, and BudgetMe agrees"
-                    else "From Wells Fargo · BudgetMe counts ${money(k.appCents)}, ${money(Math.abs(diff))} ${if (diff > 0) "less" else "more"}: tap Check bank",
+                Text(if (diff == 0L) "✓ From Wells Fargo, and Whatfor agrees"
+                    else "From Wells Fargo · Whatfor counts ${money(k.appCents)}, ${money(Math.abs(diff))} ${if (diff > 0) "less" else "more"}: tap Check bank",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (diff == 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
             } else bank?.let { k ->
@@ -456,7 +456,7 @@ fun BankCheckDialog(b: Balance, month: String, lines: List<Line>, unfiled: List<
                     is Throwable -> Text("Couldn't read the bank: ${r.message}", color = MaterialTheme.colorScheme.error)
                     is Reconciliation -> {
                         Line2("Wells Fargo (available now)", money(r.bankNow), bold = true)
-                        Line2("BudgetMe", money(r.appNow), bold = true)
+                        Line2("Whatfor", money(r.appNow), bold = true)
                         if (r.off == 0L) Text(if (r.onItsWay.isEmpty() && r.holds.isEmpty()) "✓ They match."
                             else "✓ They match once what's pending settles.",
                             color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
@@ -480,7 +480,7 @@ fun BankCheckDialog(b: Balance, month: String, lines: List<Line>, unfiled: List<
                                 Text(d.label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                                 Text(money(Math.abs(d.cents)), style = MaterialTheme.typography.bodySmall)
                             }
-                            Text("BudgetMe has already counted these; the bank will in a day or two. Nothing to do.",
+                            Text("Whatfor has already counted these; the bank will in a day or two. Nothing to do.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (r.saved.isNotEmpty()) {
@@ -490,7 +490,7 @@ fun BankCheckDialog(b: Balance, month: String, lines: List<Line>, unfiled: List<
                                 Text(d.label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                                 Text(money(d.cents), style = MaterialTheme.typography.bodySmall)
                             }
-                            Text("Still in the bank, but set aside, so BudgetMe's balance doesn't count it. Nothing to do.",
+                            Text("Still in the bank, but set aside, so Whatfor's balance doesn't count it. Nothing to do.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (r.nextMonth.isNotEmpty()) {
@@ -506,7 +506,7 @@ fun BankCheckDialog(b: Balance, month: String, lines: List<Line>, unfiled: List<
                         if (r.betweenMonths != 0L) {
                             HorizontalDivider()
                             Text("Last month's balance", style = MaterialTheme.typography.labelLarge)
-                            Text("After counting card payments and purchases filed under another month, the balance BudgetMe carried " +
+                            Text("After counting card payments and purchases filed under another month, the balance Whatfor carried " +
                                 "into ${monthAbbr(month)} is ${money(Math.abs(r.betweenMonths))} ${if (r.betweenMonths > 0) "lower" else "higher"} " +
                                 "than the bank's.", style = MaterialTheme.typography.bodySmall)
                             for (d in r.diffs.filter { it.betweenMonths && it.cents != 0L })
@@ -572,7 +572,7 @@ fun BankCheckDialog(b: Balance, month: String, lines: List<Line>, unfiled: List<
     editing?.let { LineDialog(it) { editing = null; run++ } }
     removing?.let { t ->
         AlertDialog(onDismissRequest = { removing = null }, title = { Text("Remove ${t.merchant}?") },
-            text = { Text("${money(t.amountCents)} on ${t.date}. The bank has no transaction for it, so it comes out of BudgetMe and your sheet.") },
+            text = { Text("${money(t.amountCents)} on ${t.date}. The bank has no transaction for it, so it comes out of Whatfor and your sheet.") },
             confirmButton = { TextButton(onClick = { val id = t.id; removing = null; fix { Brain.delete(ctx, id) } }) { Text("Remove") } },
             dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } })
     }

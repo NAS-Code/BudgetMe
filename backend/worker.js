@@ -1,4 +1,4 @@
-// BudgetMe backend (Cloudflare Worker): the only place that holds Plaid's secret and users' Plaid access tokens.
+// Whatfor backend (Cloudflare Worker): the only place that holds Plaid's secret and users' Plaid access tokens.
 // Stores per user: their Plaid items (access token encrypted). Never stores transactions: the phone keeps its own sync
 // cursors, sends them with /sync, and applies the changes on the device.
 // Sign-in: the app sends a Google access token; Google's tokeninfo says who it is and which app asked for it.
@@ -90,7 +90,7 @@ async function plaid(env, path, body) {
 
 const linkToken = async (env, user, days, hook) => ({
   link_token: (await plaid(env, "/link/token/create", {
-    client_name: "BudgetMe", language: "en", country_codes: ["US"], user: { client_user_id: user },
+    client_name: "Whatfor", language: "en", country_codes: ["US"], user: { client_user_id: user },
     products: ["transactions"], transactions: { days_requested: Math.min(Math.max(Number(days) || 30, 30), 180) }, android_package_name: env.ANDROID_PACKAGE,
     webhook: hook,
   })).link_token,

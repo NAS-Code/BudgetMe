@@ -112,7 +112,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
     var tries by remember { mutableIntStateOf(0) }
     var waiting by remember { mutableStateOf(true) }
     val inFront = LocalWindowInfo.current.isWindowFocused
-    fun ask() { message = null; waiting = false; Lock.ask(ctx, "Unlock BudgetMe", { message = it }, { waiting = true }, onUnlock) }
+    fun ask() { message = null; waiting = false; Lock.ask(ctx, "Unlock Whatfor", { message = it }, { waiting = true }, onUnlock) }
     LaunchedEffect(inFront, waiting, secure) {
         if (!inFront || !waiting || !secure || tries >= 3) return@LaunchedEffect
         if (tries > 0) delay(300)
@@ -125,10 +125,10 @@ private fun LockScreen(onUnlock: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(32.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Icon(Icons.Default.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-        Text("BudgetMe is locked", style = MaterialTheme.typography.headlineSmall)
+        Text("Whatfor is locked", style = MaterialTheme.typography.headlineSmall)
         if (secure) Button(onClick = { ask() }) { Text("Unlock") }
         else {
-            Text("This phone has no screen lock. Set a PIN, pattern or password in your phone's settings to open BudgetMe.", textAlign = TextAlign.Center)
+            Text("This phone has no screen lock. Set a PIN, pattern or password in your phone's settings to open Whatfor.", textAlign = TextAlign.Center)
             Button(onClick = { ctx.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }) { Text("Open security settings") }
         }
         message?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
@@ -150,7 +150,7 @@ fun PrivacySettings() {
         }
     }
     SettingsSection("Privacy", listOfNotNull("App lock".takeIf { on }, "notification details hidden".takeIf { hide }).joinToString(" · ").ifEmpty { "App lock off" }) {
-        toggle(on, "Lock BudgetMe", "Asks for your fingerprint, face or phone PIN when you open the app, or come back after a minute. " +
+        toggle(on, "Lock Whatfor", "Asks for your fingerprint, face or phone PIN when you open the app, or come back after a minute. " +
             "There's no separate password to forget. The home-screen widget still shows its budget.") { want ->
             message = null
             if (want && !Lock.phoneHasLock(ctx)) message = "Set a screen lock in your phone's settings first."
@@ -160,7 +160,7 @@ fun PrivacySettings() {
                 (ctx as? Activity)?.setRecentsScreenshotEnabled(!want)
             }
         }
-        toggle(hide, "Hide details in notifications", "BudgetMe's notifications leave out amounts, merchants and bill names. " +
+        toggle(hide, "Hide details in notifications", "Whatfor's notifications leave out amounts, merchants and bill names. " +
             "Category buttons still work. Your bank apps' own notifications don't change.") {
             hide = it; Brain.prefs(ctx).edit().putBoolean("hide_details", it).apply()
         }

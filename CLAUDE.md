@@ -1,4 +1,8 @@
-# Budget Categorizer: context for Claude Code
+# Whatfor (budget-categorizer): context for Claude Code
+
+The app is called **Whatfor** (one word, "$14 at CVS. What for?"; BudgetMe until 2026-12-16). Internal names keep the old
+one on purpose: app id `com.budgetme` (changing it would cut the installed app off from its data, backup, Google sign-in
+and push), the backend's address, the Firebase project, log tags and the GitHub repo.
 
 Personal Android app for Nick (NYC) that catches every purchase as it happens and asks him to
 categorize it with one tap from the notification. It replaces a manual Excel tracker he has kept
@@ -57,7 +61,7 @@ app/src/main/java/com/budgetme/ Android app (Kotlin, Compose, Room)
   Guide.kt    guided setup: bank step + pay detection (detectIncome), allocate() (bills -> goals -> income-scaled budgets), screens; goals in prefs
   Ui.kt       Setup (walkthrough steps, light/strict, bank apps), Inbox, Month, Categories, Settings
   Lock.kt     app lock (the phone's own fingerprint/face/PIN, off by default) and hidden notification details; Settings > Privacy
-  Theme.kt    fixed BudgetMe green (light/dark), tabular figures, budgetColor (green/amber/red)
+  Theme.kt    fixed Whatfor green (light/dark), tabular figures, budgetColor (green/amber/red)
   Widget.kt   home-screen widget: one budgeted category (current Fun week, or the month), config activity
   Reminders.kt daily WorkManager job: Monday recap, bill due-day reminders (due days in prefs by bill name)
   Search.kt   search + filters over every filed purchase (searchTxns, pure)

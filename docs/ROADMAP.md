@@ -1,5 +1,9 @@
 # Roadmap
 
+**Name: Whatfor** (chosen 2026-12-16, was BudgetMe). Before other people install it: trademark search; get the domain; rename
+the Google sign-in screen and the Plaid dashboard app; decide the public app id (can't change after the Play listing).
+The exact name is taken on the iOS App Store by a small Lifestyle app, so the listing needs a suffix ("Whatfor: Budget").
+
 ## Done
 - [x] Market check: no existing app does intent-based, real-time, one-tap categorization with custom categories
 - [x] Architecture: bank push alerts for real time, a bank sync (Plaid) for reconciliation
@@ -76,7 +80,7 @@ skip money in, transfers and card payments. Setup and deploy: `backend/wrangler.
 Why Plaid (Nov 2026 comparison): Teller withdrew its API (mid-2026); SimpleFIN needs every user to buy their own account
 and refreshes daily; Quiltt starts at $100/mo with no documented refresh speed (it can wrap our Plaid keys later); MX,
 Finicity, Akoya, Yodlee are sales-led. Truly instant bank-side data only comes from card networks (Mastercard Transaction
-Notifications, Visa Offers Platform), by agreement: worth pursuing once BudgetMe is a business.
+Notifications, Visa Offers Platform), by agreement: worth pursuing once Whatfor is a business.
 
 ## iPhone version (planned, not started)
 iOS doesn't let apps read other apps' notifications or texts, so the Android capture path can't be ported. Three
