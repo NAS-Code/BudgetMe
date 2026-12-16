@@ -203,6 +203,13 @@ Seed Transaction/MerchantStat from `data/labeled_transactions.csv` (kind = varia
 - The LLM receives only merchant, amount, date, account label, and note. No balances or history
   beyond the example merchant names in the system prompt.
 - `data/` is gitignored. Never commit it to a public repository.
+- **App lock** (Settings > Privacy, off by default; `Lock.kt`): opening the app, or returning after a minute, asks for the
+  phone's own fingerprint, face or PIN. No BudgetMe password, so nothing to store or reset. It guards the screen, not the
+  data: capture, syncs and notification buttons keep working, and the widget still shows its budget. Any new screen
+  (activity) goes inside `LockGate`.
+- **Hide details in notifications** (same place): no amounts, merchants, bill or income names. Any new notification
+  checks `Lock.hideDetails`.
+- Considered: a separate password (keeps out someone who knows the phone PIN), reset through Google sign-in. Add if asked for.
 
 ## 11. Open decisions
 1. **Where the LLM call runs**: decided (2026-11-17): through the backend (`backend/categorize.js`), so users

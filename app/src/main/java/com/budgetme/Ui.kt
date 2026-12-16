@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
         openTxn.value = intent.getLongExtra("txn", -1).takeIf { it > 0 }
         openTab.value = intent.getIntExtra("tab", -1).takeIf { it >= 0 }
         setContent {
-            BudgetTheme { Surface(Modifier.fillMaxSize()) { App(openTxn, openTab) } }
+            BudgetTheme { Surface(Modifier.fillMaxSize()) { LockGate { App(openTxn, openTab) } } }
         }
     }
 
@@ -847,6 +847,7 @@ fun SettingsScreen(onCategories: () -> Unit = {}) {
                 }
             }
         }
+        PrivacySettings()
         SettingsSection("Bank alerts", if (listening) "On · ${banks.size} apps" else "Notification access is off") {
             Text(if (listening) "Notification access is on. Alerts from the apps below are read as they arrive."
                  else "Notification access is off, so bank alerts can't be read.")

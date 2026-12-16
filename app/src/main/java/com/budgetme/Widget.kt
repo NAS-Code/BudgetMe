@@ -107,7 +107,7 @@ class WidgetConfigActivity : ComponentActivity() {
         Appearance.load(this)
         setContent {
             BudgetTheme {
-                Surface(Modifier.fillMaxSize()) {
+                Surface(Modifier.fillMaxSize()) { LockGate {
                     val cats by remember { AppDb.get(this).dao().categories() }.collectAsState(initial = emptyList())
                     val choices = cats.filter { !it.archived && (it.budgetCents ?: 0) > 0 }
                     var picked by remember { mutableStateOf(prefs.getString("widget_cat_$id", null)) }
@@ -125,7 +125,7 @@ class WidgetConfigActivity : ComponentActivity() {
                             finish()
                         }) { Text("Done") }
                     }
-                }
+                } }
             }
         }
     }

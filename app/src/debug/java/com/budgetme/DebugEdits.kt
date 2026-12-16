@@ -84,6 +84,10 @@ class DebugEdits : BroadcastReceiver() {
                 "added #$id"
             }
             "sync" -> BankSync.sync(ctx)
+            "lock" -> {  // app lock or hidden notification details on/off (--ez on true|false, --es what app_lock|hide_details)
+                val what = i.getStringExtra("what")?.takeIf { it in setOf("app_lock", "hide_details") } ?: return "what: app_lock or hide_details"
+                Brain.prefs(ctx).edit().putBoolean(what, i.getBooleanExtra("on", false)).apply(); "$what ${i.getBooleanExtra("on", false)}"
+            }
             "pushreg" -> {  // register this phone for push again (Push.kt), e.g. to have the backend re-set webhooks
                 Brain.secrets(ctx).edit().remove("push_registered").apply(); Push.ensure(ctx); "registering"
             }

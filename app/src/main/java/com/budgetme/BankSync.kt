@@ -436,7 +436,7 @@ object BankSync {
                 nm.createNotificationChannel(android.app.NotificationChannel("balance", "Balance doesn't match the bank",
                     android.app.NotificationManager.IMPORTANCE_DEFAULT))
                 nm.notify(GAP_ID, android.app.Notification.Builder(ctx, "balance").setSmallIcon(R.drawable.ic_notification)
-                    .setContentTitle("BudgetMe is ${money(Math.abs(gap))} off from Wells Fargo")
+                    .setContentTitle(if (Lock.hideDetails(ctx)) "BudgetMe doesn't match your bank" else "BudgetMe is ${money(Math.abs(gap))} off from Wells Fargo")
                     .setContentText("The bank has ${if (gap > 0) "more" else "less"}. Plan > Check bank shows what's different.")
                     .setContentIntent(Brain.openTab(ctx, GAP_ID, 2)).setAutoCancel(true).build())
                 p.edit().putBoolean("gap_told", true).apply()
@@ -550,9 +550,9 @@ object BankSync {
             android.content.Intent(ctx, ActionReceiver::class.java).setData(android.net.Uri.parse("budgetme://$key/undopay")),
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
         val text = "$charges card charge${if (charges == 1) "" else "s"} marked paid" +
-            if (extra > 0) " · ${money(extra)} more than the card owed" else ""
+            if (extra > 0 && !Lock.hideDetails(ctx)) " · ${money(extra)} more than the card owed" else ""
         nm.notify(key.toInt(), android.app.Notification.Builder(ctx, "payments_v2").setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Recorded ${money(cents)} card payment").setContentText(text).setAutoCancel(true)
+            .setContentTitle(if (Lock.hideDetails(ctx)) "Recorded a card payment" else "Recorded ${money(cents)} card payment").setContentText(text).setAutoCancel(true)
             .setContentIntent(Brain.openTab(ctx, key.toInt(), 2))
             .addAction(android.app.Notification.Action.Builder(null, "Undo", undo).build()).build())
     }

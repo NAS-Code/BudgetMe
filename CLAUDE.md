@@ -56,6 +56,7 @@ app/src/main/java/com/budgetme/ Android app (Kotlin, Compose, Room)
   BankSync.kt Plaid bank sync: backend calls, feed parsing + matching (planFeed, pure, tested), Plaid Link, WorkManager
   Guide.kt    guided setup: bank step + pay detection (detectIncome), allocate() (bills -> goals -> income-scaled budgets), screens; goals in prefs
   Ui.kt       Setup (walkthrough steps, light/strict, bank apps), Inbox, Month, Categories, Settings
+  Lock.kt     app lock (the phone's own fingerprint/face/PIN, off by default) and hidden notification details; Settings > Privacy
   Theme.kt    fixed BudgetMe green (light/dark), tabular figures, budgetColor (green/amber/red)
   Widget.kt   home-screen widget: one budgeted category (current Fun week, or the month), config activity
   Reminders.kt daily WorkManager job: Monday recap, bill due-day reminders (due days in prefs by bill name)

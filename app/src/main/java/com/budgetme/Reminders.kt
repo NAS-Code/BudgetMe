@@ -98,7 +98,8 @@ object Reminders {
             for (b in soon) {
                 val sent = "bill_sent_${YearMonth.from(b.due)}_" + b.line.name.trim().lowercase()
                 if (prefs.getBoolean(sent, false)) continue
-                notify(ctx, sent.hashCode(), "${b.line.name} ${dueLabel(b.due, today)}",
+                if (Lock.hideDetails(ctx)) notify(ctx, sent.hashCode(), "A bill is ${dueLabel(b.due, today)}", "Mark it paid in Plan > Bills.", tab = 2)
+                else notify(ctx, sent.hashCode(), "${b.line.name} ${dueLabel(b.due, today)}",
                     "Estimate ${b.line.estimateCents?.let { money(it) } ?: "not set"}. Mark it paid in Plan > Bills.", tab = 2)
                 prefs.edit().putBoolean(sent, true).apply()
             }
@@ -107,7 +108,7 @@ object Reminders {
 
     /** The recap for the weekend before `monday`, now (Settings > Reminders > Send a sample recap, and the Monday job). */
     suspend fun sendRecap(ctx: Context, monday: LocalDate = LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))) =
-        recap(ctx, monday)?.let { (title, text) -> notify(ctx, 0x5EC0, title, text, tab = 3) }  // opens Insights' Last week card
+        recap(ctx, monday)?.let { (title, text) -> notify(ctx, 0x5EC0, title, if (Lock.hideDetails(ctx)) "Tap to see how it went" else text, tab = 3) }  // opens Insights' Last week card
 
     /**
      * today = the Monday after the weekend. Weekend budgets: each week the weekend touched (both halves when a weekend

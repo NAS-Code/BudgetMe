@@ -584,10 +584,13 @@ object Brain {
     }
 
     private suspend fun notifyDeposit(ctx: Context, t: Txn) {
+        val hide = Lock.hideDetails(ctx)
         val b = Notification.Builder(ctx, "ask").setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("${money(t.amountCents)} deposited").setContentText("${t.account ?: ""} · which income is this?")
+            .setContentTitle(if (hide) "New deposit" else "${money(t.amountCents)} deposited")
+            .setContentText(if (hide) "Tap to say which income it is" else "${t.account ?: ""} · which income is this?")
             .setContentIntent(open(ctx, t.id)).setAutoCancel(true)
-        for (l in depositChoices(ctx, t).take(3)) b.addAction(Notification.Action.Builder(null, l.name, action(ctx, t.id, "deposit/${l.id}")).build())
+        if (!hide) for (l in depositChoices(ctx, t).take(3)) b.addAction(  // an income line can name an employer
+            Notification.Action.Builder(null, l.name, action(ctx, t.id, "deposit/${l.id}")).build())
         nm(ctx).notify(t.id.toInt(), b.build())
     }
 
@@ -663,13 +666,13 @@ object Brain {
 
     private fun base(ctx: Context, t: Txn, channel: String) = Notification.Builder(ctx, channel)
         .setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle("${amountText(t.amountCents)} · ${t.merchant}")
+        .setContentTitle(if (Lock.hideDetails(ctx)) "New purchase" else "${amountText(t.amountCents)} · ${t.merchant}")
         .setContentIntent(open(ctx, t.id))
         .setAutoCancel(true)
 
     private suspend fun notifyAsk(ctx: Context, t: Txn, ch: List<Choice>) {
         // what the likeliest category would have left: "Fun Wk 1: $118 → $76 left"
-        val impact = ch.firstOrNull()?.let { runCatching { budgetImpact(ctx, t, it) }.getOrNull() }
+        val impact = if (Lock.hideDetails(ctx)) "Choose a category, or tap to see it" else ch.firstOrNull()?.let { runCatching { budgetImpact(ctx, t, it) }.getOrNull() }
         val b = base(ctx, t, "ask").setContentText(impact ?: listOfNotNull(t.account, t.note).joinToString(" · ").ifEmpty { "Tap to choose a category" })
         for (c in ch) b.addAction(Notification.Action.Builder(null, label(c), action(ctx, t.id, "file/" + Uri.encode(c.encode()))).build())
         nm(ctx).notify(t.id.toInt(), b.build())

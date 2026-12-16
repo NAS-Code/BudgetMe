@@ -1,0 +1,146 @@
+package com.budgetme
+
+import android.app.Activity
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.Intent
+import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK
+import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import android.hardware.biometrics.BiometricPrompt
+import android.os.CancellationSignal
+import android.os.SystemClock
+import android.provider.Settings
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
+
+/**
+ * App lock (Settings > Privacy, off by default): opening the app asks for the phone's own fingerprint, face or PIN.
+ * Android does the checking, so there's no password of ours to store, forget or reset. It guards the screen only: alerts
+ * are still caught, syncs still run, and notification buttons still work while locked.
+ */
+object Lock {
+    const val GRACE_MS = 60_000L  // a quick switch to another app doesn't lock it
+    private var unlocked = false  // in memory only: a fresh start of the app is always locked
+    private var leftAt: Long? = null
+
+    fun on(ctx: Context) = Brain.prefs(ctx).getBoolean("app_lock", false)
+    fun set(ctx: Context, on: Boolean) { unlocked = true; Brain.prefs(ctx).edit().putBoolean("app_lock", on).apply() }
+
+    /** Whether the phone has a screen lock to ask for. Without one the app stays locked rather than opening to anyone. */
+    fun phoneHasLock(ctx: Context) = ctx.getSystemService(KeyguardManager::class.java).isDeviceSecure
+
+    fun needed(ctx: Context) = shouldLock(on(ctx), unlocked, leftAt, SystemClock.elapsedRealtime())
+    fun left() { leftAt = SystemClock.elapsedRealtime() }
+    fun back() { leftAt = null }  // returned in time
+    fun opened() { unlocked = true; leftAt = null }
+    fun lock() { unlocked = false }
+
+    /** Asks for fingerprint, face or the phone's PIN. failed gets a message, or null when the user just cancelled. */
+    fun ask(ctx: Context, title: String, failed: (String?) -> Unit = {}, ok: () -> Unit) {
+        BiometricPrompt.Builder(ctx).setTitle(title).setAllowedAuthenticators(BIOMETRIC_WEAK or DEVICE_CREDENTIAL).build()
+            .authenticate(CancellationSignal(), ctx.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) = ok()
+                override fun onAuthenticationError(code: Int, msg: CharSequence) = failed(
+                    msg.toString().takeUnless { code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED })
+            })
+    }
+
+    /** Settings > Privacy: notifications say what happened without amounts, merchants or bill names. */
+    fun hideDetails(ctx: Context) = Brain.prefs(ctx).getBoolean("hide_details", false)
+}
+
+/** Times are elapsedRealtime, so changing the phone's clock doesn't matter. leftAt: when the app was last left, if it was. */
+fun shouldLock(on: Boolean, unlocked: Boolean, leftAt: Long?, now: Long) =
+    on && (!unlocked || (leftAt != null && now - leftAt >= Lock.GRACE_MS))
+
+/** Shows content only when unlocked. Locked, the content isn't drawn at all (so no open dialog shows either). */
+@Composable
+fun LockGate(content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    var locked by remember { mutableStateOf(Lock.needed(ctx)) }
+    DisposableEffect(owner) {
+        val watch = LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_START -> {
+                    if (Lock.needed(ctx)) { Lock.lock(); locked = true } else Lock.back()
+                    // no picture of the budget in the recent-apps view; screenshots still work
+                    (ctx as? Activity)?.setRecentsScreenshotEnabled(!Lock.on(ctx))
+                }
+                Lifecycle.Event.ON_STOP -> Lock.left()
+                else -> {}
+            }
+        }
+        owner.lifecycle.addObserver(watch)
+        onDispose { owner.lifecycle.removeObserver(watch) }
+    }
+    val saved = rememberSaveableStateHolder()  // the tab and page come back after unlocking
+    if (locked) LockScreen { Lock.opened(); locked = false } else saved.SaveableStateProvider("app") { content() }
+}
+
+@Composable
+private fun LockScreen(onUnlock: () -> Unit) {
+    val ctx = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    var message by remember { mutableStateOf<String?>(null) }
+    var secure by remember { mutableStateOf(Lock.phoneHasLock(ctx)) }
+    LifecycleResumeEffectCompat { secure = Lock.phoneHasLock(ctx) }
+    fun ask() { message = null; Lock.ask(ctx, "Unlock BudgetMe", { message = it }, onUnlock) }
+    LaunchedEffect(Unit) { owner.lifecycle.withResumed { if (secure) ask() } }  // once; after a cancel, the button asks again
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(32.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Icon(Icons.Default.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+        Text("BudgetMe is locked", style = MaterialTheme.typography.headlineSmall)
+        if (secure) Button(onClick = { ask() }) { Text("Unlock") }
+        else {
+            Text("This phone has no screen lock. Set a PIN, pattern or password in your phone's settings to open BudgetMe.", textAlign = TextAlign.Center)
+            Button(onClick = { ctx.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }) { Text("Open security settings") }
+        }
+        message?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
+    }
+}
+
+/** Settings > Privacy. */
+@Composable
+fun PrivacySettings() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(Lock.on(ctx)) }
+    var hide by remember { mutableStateOf(Lock.hideDetails(ctx)) }
+    var message by remember { mutableStateOf<String?>(null) }
+    @Composable fun toggle(checked: Boolean, title: String, detail: String, change: (Boolean) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked, change)
+        Column {
+            Text(title)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    SettingsSection("Privacy", listOfNotNull("App lock".takeIf { on }, "notification details hidden".takeIf { hide }).joinToString(" · ").ifEmpty { "App lock off" }) {
+        toggle(on, "Lock BudgetMe", "Asks for your fingerprint, face or phone PIN when you open the app, or come back after a minute. " +
+            "There's no separate password to forget. The home-screen widget still shows its budget.") { want ->
+            message = null
+            if (want && !Lock.phoneHasLock(ctx)) message = "Set a screen lock in your phone's settings first."
+            // both ways: turning it on proves unlocking works, turning it off needs the owner
+            else Lock.ask(ctx, if (want) "Turn on the app lock" else "Turn off the app lock", { message = it }) {
+                Lock.set(ctx, want); on = want
+                (ctx as? Activity)?.setRecentsScreenshotEnabled(!want)
+            }
+        }
+        toggle(hide, "Hide details in notifications", "BudgetMe's notifications leave out amounts, merchants and bill names. " +
+            "Category buttons still work. Your bank apps' own notifications don't change.") {
+            hide = it; Brain.prefs(ctx).edit().putBoolean("hide_details", it).apply()
+        }
+        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+}
