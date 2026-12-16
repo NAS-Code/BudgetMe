@@ -1,11 +1,12 @@
 // Test 2 (docs/ROADMAP.md, iPhone): how often do banks tolerate scheduled checks with no purchase behind them?
-// Runs on the 5-minute cron. Asks Plaid to check each bank every 30, then 15, 10 and 5 minutes, a day at each, and stops
-// a bank at its first error. Off unless the KV key "test2" holds { "user": "<Google id>" }; results build up in that key
+// Runs on the 5-minute cron. Asks Plaid to check each bank every 30, then 15 and 10 minutes, a day at each, then every 5
+// minutes for a week (a block may take days to build up), and stops a bank at its first error.
+// Off unless the KV key "test2" holds { "user": "<Google id>" }; results build up in that key
 // (times and error codes only). Delete the key to stop. Free on Plaid's Trial, but refreshes are billed per call on a
-// paid plan: don't run it there without doing the math (about 580 calls per bank).
+// paid plan: don't run it there without doing the math (about 2,300 calls per bank).
 // ponytail: one user, one KV row; delete this file and the cron once the question is answered.
 
-export const STEPS = [30, 15, 10, 5];  // minutes between checks
+export const STEPS = [30, 15, 10, 5, 5, 5, 5, 5, 5, 5];  // minutes between checks, one entry per day
 const DAY = 86400_000, MIN = 60_000;
 
 /** One cron tick. items: [{ id, institution, token }]; plaid(path, body) calls Plaid. Returns the new state. */

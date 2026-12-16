@@ -28,10 +28,10 @@ function bank(fail = () => null) {
 }
 const A = { id: "a", institution: "Bank A", token: "A" }, B = { id: "b", institution: "Bank B", token: "B" };
 
-test("a day at each of 30, 15, 10 and 5 minutes, then finished", async () => {
-  const s = await bank().run(5, [A]), a = s.banks.a;
-  assert.deepEqual(Object.fromEntries(Object.entries(a.steps).map(([k, v]) => [k, v.asked])), { 30: 48, 15: 96, 10: 144, 5: 288 });
-  assert.equal(a.steps[5].lags.length, 288);
+test("a day at each of 30, 15 and 10 minutes, a week at 5, then finished", async () => {
+  const s = await bank().run(11, [A]), a = s.banks.a;
+  assert.deepEqual(Object.fromEntries(Object.entries(a.steps).map(([k, v]) => [k, v.asked])), { 30: 48, 15: 96, 10: 144, 5: 2016 });
+  assert.equal(a.steps[5].lags.length, 2016);
   assert.equal(a.steps[30].lags[0], 60);
   assert.equal(a.stopped.why, "finished");
   assert.equal(s.done, true);
@@ -39,7 +39,7 @@ test("a day at each of 30, 15, 10 and 5 minutes, then finished", async () => {
 
 test("a bank that fails a check stops; the other carries on", async () => {
   const p = bank((a, now) => a === "A" && now >= T0 + 1.5 * 86400_000 ? { failed: true } : null);
-  const s = await p.run(5, [A, B]);
+  const s = await p.run(11, [A, B]);
   assert.equal(s.banks.a.stopped.why, "BANK_CHECK_FAILED");
   assert.equal(s.banks.a.stopped.every, 15);
   assert.equal(p.calls.filter(c => c.a === "A" && c.now >= T0 + 1.5 * 86400_000).length, 1);  // not asked again

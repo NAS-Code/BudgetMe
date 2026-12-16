@@ -94,8 +94,8 @@ sources instead, merged by the same matching as the bank sync (one purchase seen
   about 1-2.5 days (median 36 h Chase, 50 h Wells Fargo). So a text or Wallet capture -> refresh -> full details in a
   few minutes works; Plaid's own schedule (1-4 checks a day) would not. Plaid's limits aren't the constraint
   (refresh: 2/min, 120/h per bank connection). Still open: how often banks tolerate checks with no capture behind them
-  (Test 2, running since 2026-12-15, `backend/test2.js`: backend-scheduled refreshes, a day each at 30 -> 15 -> 10 -> 5
-  min; a bank stops at its first error), and the production
+  (Test 2, running since 2026-12-15, `backend/test2.js`: backend-scheduled refreshes, a day each at 30 -> 15 -> 10
+  min, then a week at 5; a bank stops at its first error), and the production
   price per refresh, which will likely set the cadence for many users. (Deposits don't match by design; the probe
   should skip them.)
 - **Test first, no code:** on an iPhone, make a Message automation (sender = Chase's alert number, Run Immediately)
