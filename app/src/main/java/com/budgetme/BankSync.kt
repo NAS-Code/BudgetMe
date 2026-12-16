@@ -437,9 +437,8 @@ object BankSync {
                     android.app.NotificationManager.IMPORTANCE_DEFAULT))
                 nm.notify(GAP_ID, android.app.Notification.Builder(ctx, "balance").setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle("BudgetMe is ${money(Math.abs(gap))} off from Wells Fargo")
-                    .setContentText("The bank has ${if (gap > 0) "more" else "less"}. Month > Check bank shows what's different.")
-                    .setContentIntent(android.app.PendingIntent.getActivity(ctx, GAP_ID, android.content.Intent(ctx, MainActivity::class.java),
-                        android.app.PendingIntent.FLAG_IMMUTABLE)).setAutoCancel(true).build())
+                    .setContentText("The bank has ${if (gap > 0) "more" else "less"}. Plan > Check bank shows what's different.")
+                    .setContentIntent(Brain.openTab(ctx, GAP_ID, 2)).setAutoCancel(true).build())
                 p.edit().putBoolean("gap_told", true).apply()
             }
         }
@@ -554,6 +553,7 @@ object BankSync {
             if (extra > 0) " · ${money(extra)} more than the card owed" else ""
         nm.notify(key.toInt(), android.app.Notification.Builder(ctx, "payments_v2").setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Recorded ${money(cents)} card payment").setContentText(text).setAutoCancel(true)
+            .setContentIntent(Brain.openTab(ctx, key.toInt(), 2))
             .addAction(android.app.Notification.Action.Builder(null, "Undo", undo).build()).build())
     }
 

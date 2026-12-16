@@ -643,9 +643,14 @@ object Brain {
         if (!isLight(ctx) || n == 0) return nm(ctx).cancel(REVIEW_ID)
         nm(ctx).notify(REVIEW_ID, Notification.Builder(ctx, REVIEW).setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("$n purchase${if (n == 1) "" else "s"} to review").setContentText("Tap to categorize")
-            .setContentIntent(PendingIntent.getActivity(ctx, REVIEW_ID, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(openTab(ctx, REVIEW_ID, 1))
             .setOnlyAlertOnce(true).build())
     }
+
+    /** Tapping a notification opens this tab: 1 Sort, 2 Plan, 3 Insights. code: unique per notification. */
+    fun openTab(ctx: Context, code: Int, tab: Int): PendingIntent = PendingIntent.getActivity(ctx, code,
+        Intent(ctx, MainActivity::class.java).putExtra("tab", tab).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     private fun open(ctx: Context, id: Long) = PendingIntent.getActivity(ctx, id.toInt(),
         Intent(ctx, MainActivity::class.java).putExtra("txn", id).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),

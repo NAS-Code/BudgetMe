@@ -146,8 +146,7 @@ object Reminders {
         nm.createNotificationChannel(NotificationChannel("reminders", "Weekly recap and bill reminders", NotificationManager.IMPORTANCE_DEFAULT))
         nm.notify(id, Notification.Builder(ctx, "reminders").setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title).setContentText(text.lineSequence().first()).setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(PendingIntent.getActivity(ctx, id, Intent(ctx, MainActivity::class.java).putExtra("tab", tab)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setContentIntent(Brain.openTab(ctx, id, tab))
             .setAutoCancel(true).build())
     }
 }
