@@ -3,6 +3,7 @@
 **Name: Whatfor** (chosen 2026-12-16, was BudgetMe). Before other people install it: trademark search; get the domain; rename
 the Google sign-in screen and the Plaid dashboard app; decide the public app id (can't change after the Play listing).
 The exact name is taken on the iOS App Store by a small Lifestyle app, so the listing needs a suffix ("Whatfor: Budget").
+**Logo:** `brand/` (2026-12-16). Include it in the trademark search.
 
 ## Done
 - [x] Market check: no existing app does intent-based, real-time, one-tap categorization with custom categories
