@@ -19,12 +19,13 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.withResumed
+import kotlinx.coroutines.delay
 
 /**
  * App lock (Settings > Privacy, off by default): opening the app asks for the phone's own fingerprint, face or PIN.
@@ -48,13 +49,19 @@ object Lock {
     fun opened() { unlocked = true; leftAt = null }
     fun lock() { unlocked = false }
 
-    /** Asks for fingerprint, face or the phone's PIN. failed gets a message, or null when the user just cancelled. */
-    fun ask(ctx: Context, title: String, failed: (String?) -> Unit = {}, ok: () -> Unit) {
+    /**
+     * Asks for fingerprint, face or the phone's PIN. failed gets a message, or null when the user just cancelled.
+     * interrupted: Android took the prompt away (the app was left, the screen went off), not the user.
+     */
+    fun ask(ctx: Context, title: String, failed: (String?) -> Unit = {}, interrupted: () -> Unit = {}, ok: () -> Unit) {
         BiometricPrompt.Builder(ctx).setTitle(title).setAllowedAuthenticators(BIOMETRIC_WEAK or DEVICE_CREDENTIAL).build()
             .authenticate(CancellationSignal(), ctx.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) = ok()
-                override fun onAuthenticationError(code: Int, msg: CharSequence) = failed(
-                    msg.toString().takeUnless { code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED })
+                override fun onAuthenticationError(code: Int, msg: CharSequence) = when (code) {
+                    BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> interrupted()
+                    BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED -> failed(null)
+                    else -> failed(msg.toString())
+                }
             })
     }
 
@@ -98,8 +105,22 @@ private fun LockScreen(onUnlock: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var secure by remember { mutableStateOf(Lock.phoneHasLock(ctx)) }
     LifecycleResumeEffectCompat { secure = Lock.phoneHasLock(ctx) }
-    fun ask() { message = null; Lock.ask(ctx, "Unlock BudgetMe", { message = it }, onUnlock) }
-    LaunchedEffect(Unit) { owner.lifecycle.withResumed { if (secure) ask() } }  // once; after a cancel, the button asks again
+    // The prompt comes up by itself every time the app is in front. tries: how often this visit; Android can take the
+    // prompt away (phone just unlocked, say), so it gets a few, but the user's own cancel ends it and leaves the button.
+    var tries by remember { mutableIntStateOf(0) }
+    var waiting by remember { mutableStateOf(true) }
+    val inFront = LocalWindowInfo.current.isWindowFocused
+    fun ask() { message = null; waiting = false; Lock.ask(ctx, "Unlock BudgetMe", { message = it }, { waiting = true }, onUnlock) }
+    LaunchedEffect(inFront, waiting, secure) {
+        if (!inFront || !waiting || !secure || tries >= 3) return@LaunchedEffect
+        if (tries > 0) delay(300)
+        tries++; ask()
+    }
+    DisposableEffect(owner) {
+        val watch = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) { tries = 0; waiting = true } }
+        owner.lifecycle.addObserver(watch)
+        onDispose { owner.lifecycle.removeObserver(watch) }
+    }
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(32.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Icon(Icons.Default.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
         Text("BudgetMe is locked", style = MaterialTheme.typography.headlineSmall)
