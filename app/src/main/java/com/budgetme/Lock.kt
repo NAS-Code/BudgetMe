@@ -34,7 +34,9 @@ import kotlinx.coroutines.delay
  */
 object Lock {
     const val GRACE_MS = 60_000L  // a quick switch to another app doesn't lock it
-    private var unlocked = false  // in memory only: a fresh start of the app is always locked
+    // In memory only. The process outlives the screen (the alert listener keeps it running), so each activity also locks
+    // when it's opened anew; the grace period is only for coming back to a screen that's still open.
+    private var unlocked = false
     private var leftAt: Long? = null
 
     fun on(ctx: Context) = Brain.prefs(ctx).getBoolean("app_lock", false)

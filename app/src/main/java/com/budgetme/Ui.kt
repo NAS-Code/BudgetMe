@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) Lock.lock()  // opened anew, e.g. after being swiped away; a rotation keeps its state
         funWeekMode = Brain.loadFunWeekMode(this)
         Appearance.load(this)
         Brain.setUpChannels(this)
