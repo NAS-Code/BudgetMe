@@ -22,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -135,6 +136,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
         owner.lifecycle.addObserver(watch)
         onDispose { owner.lifecycle.removeObserver(watch) }
     }
+    val green = ButtonDefaults.buttonColors(colorResource(R.color.launcher_bg), Color.White)  // the logo's green, in dark mode too
     // Everything sits in the top half: Android's prompt slides over the bottom. The button only shows once the prompt is gone.
     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(start = 32.dp, top = 72.dp, end = 32.dp, bottom = 32.dp),
         Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
@@ -142,8 +144,8 @@ private fun LockScreen(onUnlock: () -> Unit) {
         Image(painterResource(R.drawable.wordmark), "Whatfor", Modifier.height(40.dp), colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface))
         if (!secure) {
             Text("This phone has no screen lock. Set a PIN, pattern or password in your phone's settings to open Whatfor.", textAlign = TextAlign.Center)
-            Button(onClick = { ctx.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }) { Text("Open security settings") }
-        } else if (!asking && (!waiting || tries >= 3)) Button(onClick = { ask() }) { Text("Unlock") }
+            Button(onClick = { ctx.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }, colors = green) { Text("Open security settings") }
+        } else if (!asking && (!waiting || tries >= 3)) Button(onClick = { ask() }, colors = green) { Text("Unlock") }
         message?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
     }
 }
