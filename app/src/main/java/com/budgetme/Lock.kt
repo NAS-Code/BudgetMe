@@ -10,17 +10,25 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -112,7 +120,11 @@ private fun LockScreen(onUnlock: () -> Unit) {
     var tries by remember { mutableIntStateOf(0) }
     var waiting by remember { mutableStateOf(true) }
     val inFront = LocalWindowInfo.current.isWindowFocused
-    fun ask() { message = null; waiting = false; Lock.ask(ctx, "Unlock Whatfor", { message = it }, { waiting = true }, onUnlock) }
+    var asking by remember { mutableStateOf(false) }  // the prompt is up
+    fun ask() {
+        message = null; waiting = false; asking = true
+        Lock.ask(ctx, "Unlock Whatfor", { asking = false; message = it }, { asking = false; waiting = true }, onUnlock)
+    }
     LaunchedEffect(inFront, waiting, secure) {
         if (!inFront || !waiting || !secure || tries >= 3) return@LaunchedEffect
         if (tries > 0) delay(300)
@@ -123,16 +135,23 @@ private fun LockScreen(onUnlock: () -> Unit) {
         owner.lifecycle.addObserver(watch)
         onDispose { owner.lifecycle.removeObserver(watch) }
     }
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(32.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Icon(Icons.Default.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-        Text("Whatfor is locked", style = MaterialTheme.typography.headlineSmall)
-        if (secure) Button(onClick = { ask() }) { Text("Unlock") }
-        else {
+    // Everything sits in the top half: Android's prompt slides over the bottom. The button only shows once the prompt is gone.
+    Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(start = 32.dp, top = 72.dp, end = 32.dp, bottom = 32.dp),
+        Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+        Logo(144.dp)
+        Image(painterResource(R.drawable.wordmark), "Whatfor", Modifier.height(40.dp), colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface))
+        if (!secure) {
             Text("This phone has no screen lock. Set a PIN, pattern or password in your phone's settings to open Whatfor.", textAlign = TextAlign.Center)
             Button(onClick = { ctx.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }) { Text("Open security settings") }
-        }
+        } else if (!asking && (!waiting || tries >= 3)) Button(onClick = { ask() }) { Text("Unlock") }
         message?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
     }
+}
+
+/** The app icon, drawn large: the launcher's foreground on its green, cropped like a home screen does. */
+@Composable
+private fun Logo(size: Dp) = Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.24f)).background(colorResource(R.color.launcher_bg)), Alignment.Center) {
+    Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(size * 1.5f))  // 108 drawn, the middle 72 shown
 }
 
 /** Settings > Privacy. */
